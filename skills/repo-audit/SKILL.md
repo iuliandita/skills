@@ -1,7 +1,7 @@
 ---
 name: repo-audit
 description: >
-  Multi-lane audit of a whole repo or PR: bugs, security, code quality, and docs in one run, quick or exhaustive. Use for "audit this repo" or a pre-release check.
+  Whole-repo or PR audit: bugs, security, code quality, and docs in one multi-lane run, quick or exhaustive. Use for "audit this repo" or a pre-release check.
 license: MIT
 compatibility: "Requires git and bash (exhaustive detector); worker dispatch is optional"
 metadata:
