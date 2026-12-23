@@ -377,7 +377,7 @@ def expand_query(original_query: str) -> list[str]:
     """Generate alternative phrasings for better retrieval coverage."""
     response = client.messages.create(
         model="claude-sonnet-5-6",
-        max_tokens=1280,  # 256 for the queries plus room for thinking, which is always on
+        max_tokens=4096,  # covers always-on thinking plus the queries
         output_config={"effort": "low"},
         messages=[{
             "role": "user",

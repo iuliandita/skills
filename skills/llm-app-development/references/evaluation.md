@@ -123,8 +123,10 @@ npx promptfoo eval --providers \
 npx promptfoo view
 ```
 
-promptfoo 0.128.0 has no price for `claude-sonnet-5-6`, so a `cost` assertion on it errors; add one
-when your release prices the model. Keep explicit provider configurations in the comparison file so
+promptfoo 0.128.0 has
+[no price](https://github.com/promptfoo/promptfoo/blob/0.128.0/src/providers/anthropic/util.ts) for
+`claude-sonnet-5-6`, so a `cost` assertion in this config errors; add one when your release prices
+the model. Keep explicit provider configurations in the comparison file so
 CLI overrides do not lose effort or output budgets. Retain `claude-sonnet-5-5` and `gpt-6.1-sol` as
 named migration baselines when comparing old and new behavior; do not replace historical result
 labels. Use the same dataset, prompt, tools, rubric, and fixed grading provider/configuration for

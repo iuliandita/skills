@@ -527,7 +527,7 @@ def call_with_retry(fn, max_retries=3):
             time.sleep(delay)
 
 response = call_with_retry(lambda: client.messages.create(
-    model="claude-sonnet-5-6", max_tokens=1024,
+    model="claude-sonnet-5-6", max_tokens=4096,
     messages=[{"role": "user", "content": "..."}],
 ))
 ```

@@ -131,7 +131,7 @@ later (see above). Prices are USD per million input/output tokens.
 | Anthropic | Fast | `claude-haiku-5-5` | Released 2026-10-07 (checked 2026-10-08); $0.10/$0.50 up to 100K input tokens, $0.50/$2.50 above. 1M ctx, 128K output, cutoff Jun 2026. Effort `low`..`max`, default `medium`; adaptive thinking on by default |
 | Anthropic | Superseded (retiring) | `claude-haiku-4-5` | Do not use in new code; migrate to `claude-haiku-5-5`, which is cheaper and more capable. $1/$5, 200K ctx, no effort control. Alias of `claude-haiku-4-5-20251001`. Still callable; retirement not sooner than 2026-10-15 |
 | Anthropic | Limited | [`claude-mythos-5-2`](https://platform.claude.com/docs/en/models/mythos-5-2/overview) | Same model and price as Fable 5.2, for verified organizations only |
-| OpenAI | Apex | [`gpt-6.3-astra`](https://developers.openai.com/api/docs/models/gpt-6.3-astra) | Released 2026-12-11; $8/$40, 1,050,000 ctx, 128,000 output. Effort `low`..`max`; text, image, and audio input |
+| OpenAI | Apex | [`gpt-6.3-astra`](https://developers.openai.com/api/docs/models/gpt-6.3-astra) | [Released 2026-12-11](https://developers.openai.com/api/docs/changelog); $8/$40, 1,050,000 ctx, 128,000 output. Effort `low`..`max`; text, image, and audio input |
 | OpenAI | Flagship | [`gpt-6.2-sol`](https://developers.openai.com/api/docs/models/gpt-6.2-sol) | $2/$10, 1,050,000 ctx, 128,000 output; `none` rejected |
 | OpenAI | Balanced | [`gpt-6.1-terra`](https://developers.openai.com/api/docs/models/gpt-6.1-terra) | $1/$5, 1,050,000 ctx, 128,000 output. Effort `none`..`max`, default `medium` |
 | OpenAI | Previous gen | `gpt-6.2-astra`, `gpt-6-astra` | $8/$40 and $10/$50; `none` rejected |
