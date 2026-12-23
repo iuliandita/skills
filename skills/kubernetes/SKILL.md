@@ -82,7 +82,7 @@ Choose Manifests, Helm/Kustomize, Architecture, or Compliance. For mixed tasks, 
 
 ### Step 2: Gather requirements
 
-Identify workload type (Deployment, StatefulSet, Job or CronJob), image, container and Service ports and protocol, config and secret delivery, and ephemeral or persistent storage (including PVC access mode and size). Confirm CPU and memory, probe endpoints, internal or external access, replicas, HPA thresholds, disruption budget, PCI-DSS/CDE scope, and logging, security, or proxy sidecars.
+Identify workload type (Deployment, StatefulSet, Job or CronJob), image, container and Service ports and protocol, config and secret delivery, and ephemeral or persistent storage (including PVC access mode and size). Confirm CPU and memory, probe endpoints, internal or external access, replicas, HPA thresholds, disruption budget, PCI-DSS/CDE scope and other regulatory requirements, and logging, security, or proxy sidecars.
 
 ### Step 3: Build
 

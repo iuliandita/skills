@@ -110,7 +110,7 @@ spec:
   destination:
     server: https://kubernetes.default.svc
   syncPolicy:
-    automated:          # non-prod only - Rule 5: no auto-sync to prod
+    automated:          # non-prod only: no auto-sync to prod (see GitOps)
       prune: true
       selfHeal: true
 ```

@@ -41,7 +41,7 @@ in that file). Do not restate version numbers here.
 - [ ] Multi-stage build used when the app has a build step (TypeScript, Go, Rust, Java, C/C++)
 - [ ] Dependencies copied and installed BEFORE source code (layer caching)
 - [ ] Final image is slim/distroless/scratch - no build tools, no package caches
-- [ ] Non-root `USER` directive present; use a numeric UID in production for K8s compatibility
+- [ ] Non-root `USER` directive present. Verify the effective runtime user is non-root for every production container, including Compose `user:` overrides. Use a numeric UID in production for K8s compatibility.
 - [ ] No secrets in `ENV`, `ARG`, or `COPY` - use `--mount=type=secret` or runtime injection
 - [ ] Images, including bases, resolved to SHA256 digests before release for production or sensitive workloads; template tags are illustrative
 - [ ] Long-running production services have meaningful Dockerfile, Compose, or orchestrator probes; one-shot jobs use exit status and external monitoring is documented
