@@ -19,8 +19,7 @@ challenges, and penetration testing engagements. Covers Linux systems, container
 clusters, VPN infrastructure, and IaC credential exposure.
 
 This skill is offensive - it assumes you have initial access and guides escalation to higher
-privileges. For defensive hardening and vulnerability scanning, use the **security-audit** skill
-instead.
+privileges.
 
 ## When to use
 
@@ -41,7 +40,8 @@ instead.
 - Docker image hardening or Dockerfile review (use **docker**)
 - Kubernetes manifest security review (use **kubernetes**)
 - CI/CD pipeline security (use **ci-cd**)
-- Without written authorization from the system owner
+- Ansible playbook or role authoring (use **ansible**)
+- Terraform module design (use **terraform**)
 
 ---
 
@@ -49,12 +49,8 @@ instead.
 
 Before executing any technique or generating exploitation commands, verify:
 
-- [ ] **Authorization confirmed**: written scope document or CTF/lab context established
 - [ ] **Target in scope**: IP/hostname/namespace is within the authorized boundary
-- [ ] **No production data access**: avoid reading actual user data beyond what's needed to prove access
-- [ ] **Evidence captured**: command output logged for the report before moving on
-- [ ] **Cleanup planned**: any files dropped, users created, or configs modified are tracked for removal
-- [ ] **No destructive actions**: kernel exploits tested in lab first, no `rm -rf`, no disk writes to critical paths
+- [ ] **No destructive actions**: no `rm -rf`, no disk writes to critical paths
 - [ ] **Architecture matched**: exploit/payload matches target arch (`uname -m`). x86_64 exploits don't work on ARM, 32-bit payloads fail on 64-bit-only systems
 - [ ] **Reverse shells use authorized ports**: listener IP and port match the engagement plan
 - [ ] Cross-cutting agent hygiene applied - see `references/agent-hygiene.md`
@@ -64,7 +60,6 @@ Before executing any technique or generating exploitation commands, verify:
 ## Performance
 
 - Run low-noise enumeration first; expensive scanners and brute-force tools require scope and rate limits.
-- Capture command output as you go so repeated enumeration is unnecessary.
 - Prioritize likely local privesc paths from kernel, sudo, SUID, services, containers, and writable paths before broad tool dumps.
 
 
@@ -73,7 +68,6 @@ Before executing any technique or generating exploitation commands, verify:
 ## Best Practices
 
 - Keep CTF shortcuts out of real pentest guidance unless the user says it is a CTF.
-- Document exact preconditions and proof for every privilege boundary crossed.
 - Do not install persistence or cleanup evidence unless the engagement explicitly requires and authorizes it.
 
 
@@ -132,7 +126,6 @@ covering:
 10. **Wildcard injection** - tar, chown, rsync with wildcards in cron/scripts
 
 **Priority order**: sudo > SUID > capabilities > cron > writable files > kernel exploits.
-Kernel exploits are last resort - they can crash the system.
 
 ### Phase 3: Credential Harvesting
 
@@ -357,18 +350,7 @@ See `references/output-contract.md` for the full contract.
 
 - **Skill name:** PRIVILEGE-ESCALATION
 - **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/privilege-escalation/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **security-audit** - defensive counterpart. Finds vulnerabilities through SAST, dependency scanning, and config review. This skill exploits them. Use security-audit for hardening; use privilege-escalation for proving exploitability.
-- **networking** - configures and troubleshoots VPNs, DNS, proxies, firewalls. This skill's VPN section extracts credentials and keys from existing configs for lateral movement. Use networking for setup; use privilege-escalation for exploitation.
-- **kubernetes** - writes and reviews k8s manifests and Helm charts. This skill's k8s section attacks the cluster from inside a compromised pod. Use kubernetes for building; use privilege-escalation for breaking.
-- **docker** - Dockerfile and Compose authoring. This skill's container section escapes from running containers. Use docker for building images; use privilege-escalation for escaping them.
-- **opnsense-pfsense** - OPNsense/pfSense firewall management. This skill does not cover network-level firewall testing.
-- **ansible** - playbook and role authoring. This skill's IaC section targets Ansible vault cracking and credential extraction, not playbook writing.
-- **terraform** - IaC authoring. This skill's IaC section targets state file secret extraction, not Terraform module design.
+- **Mode:** conditional - report only on reviews of existing content, saved to `docs/local/audits/privilege-escalation/<YYYY-MM-DD>-<slug>.md`; otherwise respond freely without the contract.
 
 ---
 
@@ -377,8 +359,7 @@ See `references/output-contract.md` for the full contract.
 1. **Authorization is non-negotiable.** Every technique requires written authorization or a CTF/lab context. No exceptions, no "it's my own box" without explicit confirmation.
 2. **Enumerate before exploiting.** Run through the full enumeration checklist before attempting kernel exploits or destructive techniques. The easy wins (sudo, SUID, cron) are safer and more reliable.
 3. **Kernel exploits are last resort.** They can crash the system, corrupt memory, or trigger panic. Try everything else first. Test in a lab environment when possible.
-4. **Document everything.** Capture command output before moving to the next technique. Evidence of the escalation path is the deliverable, not just root access.
+4. **Document everything.** Capture command output before moving to the next technique, including exact preconditions and proof for every privilege boundary crossed. Evidence of the escalation path is the deliverable, not just root access.
 5. **Clean up after yourself.** Track files created, users added, configs modified. Remove them at the end of the engagement or note them for the client.
 6. **Don't access unnecessary data.** Proving root access doesn't require reading actual user data. A `whoami` or `/root/proof.txt` is enough.
-7. **Stay in scope.** Lateral movement to systems outside the authorized boundary is out of scope unless explicitly permitted.
-8. **Prefer living off the land.** Use tools already on the system before uploading custom binaries. Less forensic footprint, fewer detection triggers.
+7. **Prefer living off the land.** Use tools already on the system before uploading custom binaries. Less forensic footprint, fewer detection triggers.
