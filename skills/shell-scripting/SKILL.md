@@ -32,7 +32,8 @@ shell.
 - Remote FreeBSD/OPNsense/pfSense commands; use **opnsense-pfsense**
 - Ansible shell/command modules; use **ansible**
 - CI/CD pipeline design or runner constraints; use **ci-cd**
-- General Linux administration that is not a shell-syntax task; do the domain task directly
+- General Linux administration that is not a shell-syntax task; use **networking**, **debian-ubuntu**,
+  or **rhel-fedora**, or do the domain task directly. Shell syntax inside those tasks stays here
 
 ## AI Self-Check
 
@@ -101,22 +102,8 @@ run and any unavailable checks.
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** SHELL-SCRIPTING
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. For an audit or review of existing shell content, apply the reporting rules
-  in the local contract and write `docs/local/audits/shell-scripting/<YYYY-MM-DD>-<slug>.md`.
-  Writing a script, dotfile, completion, or explanation remains conversational.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info`
-
-## Related Skills
-
-- **opnsense-pfsense** - FreeBSD firewall/appliance shell context
-- **ansible** - playbook shell and command-module behavior
-- **ci-cd** - pipeline design and restricted execution environments
-- **networking**, **debian-ubuntu**, and **rhel-fedora** - system/domain administration; this skill
-  supplies the shell syntax when those tasks require it
+Follow `references/output-contract.md` for audits and reviews of existing shell content; write
+scripts, dotfiles, completions, and explanations without it. Bucket: `audits`.
 
 ## Rules
 

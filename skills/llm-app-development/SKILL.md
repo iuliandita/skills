@@ -38,9 +38,10 @@ provider docs, installed binaries (`--version`/`--help`), and package sources be
 ## When NOT to use
 
 - Building MCP servers or tools (use **mcp** - it handles the protocol layer)
-- Writing or refining individual prompts (use **prompt-generator**)
-- General database configuration, schema design, or migrations (use **databases**)
-- Security auditing AI application code (use **security-audit**)
+- Writing or refining individual prompts (use **prompt-generator**); prompt templates managed inside an application stay here
+- General database configuration, schema design, or migrations (use **databases**); vector store integration for RAG stays here
+- Security auditing AI application code (use **security-audit**); guardrail patterns stay here
+- Non-AI test harnesses and CI coverage gates (use **testing**); model evaluation stays here
 - Reviewing code quality unrelated to AI/ML patterns (use **code-review**)
 - Building AI-powered HTTP APIs (use **backend-api** for the API layer; return here for the LLM integration within it)
 - Reviewing AI-generated application code for slop, hallucinated APIs, or over-abstraction (use **code-simplification**)
@@ -374,29 +375,8 @@ PII detection setup, and content policy implementation.
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** LLM-APP-DEVELOPMENT
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/llm-app-development/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **mcp** - handles MCP server development (the protocol/tooling layer). This skill handles
-  the application layer - how to build apps that call models, retrieve context, and orchestrate
-  agents. If building an MCP server, use mcp. If building an app that uses AI, use this skill.
-- **prompt-generator** - for crafting and refining individual prompts. This skill covers prompt
-  template management and patterns within applications; prompt-generator handles one-off prompt
-  creation and iteration.
-- **databases** - for general database operations. This skill covers vector store integration
-  for RAG; databases handles engine configuration, schema design, and traditional DB operations.
-- **security-audit** - for security review of AI application code. This skill provides
-  guardrail patterns; security-audit provides the audit methodology.
-- **code-review** - for reviewing AI application code quality beyond AI-specific patterns.
-- **backend-api** - for the HTTP API layer wrapping AI features. Use backend-api for contract design, auth, and route structure; use this skill for the LLM integration within those handlers.
-- **code-simplification** - for auditing AI-generated application code for hallucinated APIs, over-abstraction, and slop patterns introduced by AI generation tools.
-- **testing** - for non-AI test infrastructure: unit/integration test harnesses and CI coverage gates. This skill covers model evaluation; testing covers the surrounding test harness.
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+repo content; answer questions, teach, and create new content without it. Bucket: `audits`.
 
 ## Rules
 

@@ -46,17 +46,18 @@ in that file). Do not restate version numbers here.
 ## When NOT to use
 
 - Shell syntax, quoting, or script portability - use **shell-scripting**
-- Network architecture, DNS, VPNs, reverse proxies, or firewall design - use **networking**
+- Network architecture, DNS, VPNs, reverse proxies, or firewall design - use **networking**; host-level `firewalld` stays here
 - Dockerfiles, Compose files, image builds, or container runtime architecture - use **docker**
 - Kubernetes cluster or manifest work - use **kubernetes**
 - Fleet-wide Linux configuration via playbooks - use **ansible**
-- Security review, vulnerability triage, or offensive testing - use **security-audit** or **privilege-escalation** (opt-in; if installed)
+- Hardening and security review, vulnerability triage, or offensive testing - use **security-audit** or **privilege-escalation** (opt-in; if installed)
 - Arch, CachyOS, or other pacman-family systems - use **arch-linux**
 - Debian, Ubuntu, Mint, Pop!_OS, or other apt-family systems - use **debian-ubuntu**
 - Fedora Silverblue, Kinoite, Bazzite, Bluefin, Universal Blue, CoreOS, bootc, or other rpm-ostree / image-mode workflows - outside this skill; do not treat them like ordinary dnf-managed hosts
 - OPNsense or pfSense appliance work - use **opnsense-pfsense**
 - NixOS declarative system configuration - use **nixos**
 - Kali Linux and offensive-tool distros - use **debian-ubuntu**
+- Documenting new operational gotchas after substantial system changes - use **update-docs**
 
 ---
 
@@ -322,24 +323,8 @@ Match the symptom to its first checks with the table in `references/quick-triage
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** RHEL-FEDORA
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/rhel-fedora/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **shell-scripting** - shell syntax, zsh or bash behavior, script portability
-- **networking** - network services, DNS, VPNs, firewall design beyond host-level `firewalld`
-- **docker** - container runtime and image concerns instead of host distro administration
-- **kubernetes** - cluster and manifest work that sits above host OS administration
-- **ansible** - codifying Linux changes across many machines
-- **security-audit** - hardening and security review rather than normal package and service administration
-- **arch-linux** - Arch Linux and CachyOS administration (same operating-system-admin pattern, different package and release model)
-- **debian-ubuntu** - Debian and Ubuntu administration (same operating-system-admin pattern, different package and distro family)
-- **update-docs** - after substantial system administration changes that introduce new operational gotchas
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+repo content; answer questions, teach, and create new content without it. Bucket: `audits`.
 
 ---
 

@@ -43,11 +43,11 @@ This skill works across these concerns:
 
 - Standalone GraphQL federation architecture or protocol-wide gRPC platform administration - narrow
   the request first; this skill covers service contract patterns, not a framework catalog
-- Database schema, indexing, replication, or query tuning - use **databases**
+- Database schema, migrations, indexing, replication, or query tuning - use **databases**
 - General bug-finding, race-condition hunting, or correctness review outside the API boundary - use **code-review**
 - Security auditing for auth bypasses, injection, secrets, or OWASP findings - use **security-audit**
 - Writing or debugging automated tests - use **testing**
-- Deployment, containers, gateways, ingress, or cluster config - use **docker**, **kubernetes**, or **networking**
+- Deployment, containers, gateways, reverse proxies, TLS termination, ingress, or cluster config - use **docker**, **kubernetes**, or **networking**
 - CI/CD pipeline design for API delivery - use **ci-cd**
 - MCP-specific HTTP servers and tool handlers - use **mcp**
 
@@ -278,24 +278,8 @@ Rolling deploys send SIGTERM to old instances while new ones come up. Handle it 
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** BACKEND-API
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/backend-api/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **databases** - schema design, query tuning, migrations, and persistence concerns behind the API
-- **code-review** - correctness bugs, logic errors, and non-API-specific review findings
-- **security-audit** - auth bypasses, OWASP findings, secrets, and security review after the API design exists
-- **testing** - route, integration, contract, and end-to-end verification
-- **docker** - containerizing API services
-- **kubernetes** - deploying API services on clusters
-- **networking** - reverse proxies, TLS termination, CORS-adjacent network boundaries, and gateway behavior
-- **ci-cd** - delivery pipelines for API services
-- **mcp** - MCP-specific HTTP servers and auth patterns
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+repo content; answer questions, teach, and create new content without it. Bucket: `audits`.
 
 ## Rules
 

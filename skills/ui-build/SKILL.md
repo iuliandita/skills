@@ -212,21 +212,8 @@ in severity-ranked findings; keep info notes outside the fix-ticket table.
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** UI-BUILD
-- **Deliverable bucket:** `deliverables`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing UI/UX (e.g., "review my landing page"), apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/deliverables/ui-build/<YYYY-MM-DD>-<slug>.md`. When invoked to **build a new artifact or generate content** (its primary mode - producing UI code in chat), respond freely without the contract; build-mode behavior is unchanged.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **code-simplification** - implementation quality and unnecessary abstractions
-- **anti-ai-prose** - prose review; interface copy remains part of this skill
-- **code-review** - code correctness beyond visual design
-- **i18n-localization** - translation coverage and locale behavior
-- **testing** - automated verification and regression tests
-- **plan-review** - product, business, and architecture decisions
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+UI/UX; build UI without it. Path: `docs/local/deliverables/ui-build/<YYYY-MM-DD>-<slug>.md`.
 
 ## Rules
 

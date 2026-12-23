@@ -154,26 +154,8 @@ resource is on a schedule (backups, rotations), judge freshness against that sch
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** DEBUG-TRIAGE
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. Live triage is conversational - walk the layers, localize, and route inline without the contract. When invoked to **write up a triage or post-incident summary** as a durable artifact, apply the reporting size and evidence rules in `references/output-contract.md` and write it to `docs/local/audits/debug-triage/<YYYY-MM-DD>-<slug>.md`.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; used only in the written-summary mode).
-
-## Related Skills
-
-- **observability** - produces the metrics, traces, and logs triage reads. This skill consumes
-  those signals to localize; observability builds them. If a layer is dark mid-incident, that is an
-  observability gap to fix afterward.
-- **kubernetes-health** - the broad read-only Kubernetes checklist. Triage routes to it once the
-  symptom is localized to the cluster; kubernetes-health then sweeps node/workload/event/storage state.
-- **networking** - owns DNS, routing, TLS, and proxy deep dives once triage points there.
-- **databases** - owns the data-layer deep dive (slow queries, pools, replication) once implicated.
-- **security-audit** - repository-side secret-handling and exploitability review only (repo-only,
-  no live endpoints).
-- **repo-audit** / **code-review** - operate on repo files, not a live incident. Triage is for a
-  running system that is currently broken.
+Follow `references/output-contract.md` when asked to write up a triage or post-incident summary;
+live triage stays conversational, without it. Bucket: `audits`.
 
 ## Rules
 

@@ -49,12 +49,14 @@ in that file). Do not restate version numbers here.
 - Docker, Podman, image builds, or container runtime - use **docker**
 - Kubernetes cluster or manifest work - use **kubernetes**
 - Fleet-wide Linux configuration via playbooks - use **ansible**
-- Security review, vulnerability triage, or offensive testing - use **security-audit** or **privilege-escalation**
+- Hardening and security review, vulnerability triage, or offensive testing - use **security-audit** or **privilege-escalation**
 - RPM-family distros and tooling - use **rhel-fedora**. That includes RHEL, Fedora, Rocky, AlmaLinux, Oracle Linux, and Amazon Linux.
 - Ubuntu Core and snap-only transactional workflows - outside this skill; do not treat them like ordinary apt-managed Ubuntu hosts
+- Arch Linux or CachyOS administration - use **arch-linux**
 - NixOS or declarative system management - use **nixos**
-- Kali-specific branches, images and packages - see [Kali administration](references/kali.md)
+- Kali-specific branches, images, packages, and hardware - see [Kali administration](references/kali.md)
 - OPNsense or pfSense appliance work - use **opnsense-pfsense**
+- Documenting new operational gotchas after substantial system changes - use **update-docs**
 
 ---
 
@@ -297,27 +299,8 @@ Match the symptom to its first checks with the table in `references/quick-triage
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** DEBIAN-UBUNTU
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/debian-ubuntu/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **shell-scripting** - shell syntax, zsh or bash behavior, script portability
-- **networking** - network services, DNS, VPNs, firewall design
-- **docker** - container runtime and image concerns instead of host distro administration
-- **kubernetes** - cluster and manifest work that sits above host OS administration
-- **ansible** - codifying Linux changes across many machines
-- **security-audit** - hardening and security review rather than normal package/service administration
-- **rhel-fedora** - RPM-family distro administration rather than Debian-family behavior
-- **nixos** - NixOS and declarative Nix system management rather than apt-based administration
-- [Kali administration](references/kali.md) - Kali-specific branches, images, packages, and hardware
-- **opnsense-pfsense** - OPNsense and pfSense appliance work rather than Linux host administration
-- **arch-linux** - Arch Linux and CachyOS administration (the upstream inspiration for this skill)
-- **update-docs** - after substantial system administration changes that introduce new operational gotchas
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+repo content; answer questions, teach, and create new content without it. Bucket: `audits`.
 
 ---
 
