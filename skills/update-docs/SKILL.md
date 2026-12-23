@@ -17,12 +17,10 @@ Post-change documentation sweep. Captures non-obvious knowledge into the right d
 
 ## When to use
 
-- After infrastructure, configuration, architecture, or operational changes
-- After a merged PR, release cut, feature shipment, or version bump when those changes likely caused doc drift
+- After changes to infrastructure, configuration, architecture, operations, APIs, features, setup, or release and install paths
+- After a merged PR, release cut, or version bump that likely caused doc drift
 - When asked to refresh docs, instruction files, runbooks, changelogs, API docs, roadmaps, or README content
-- When a session uncovered new gotchas, changed setup steps, changed external behavior, or added services
-- When an API contract, feature surface, migration path, or release/install path changed
-- When the repo's docs surface is obviously underspecified and it is worth suggesting a minimal docs bootstrap to the user
+- When a session uncovered new gotchas, or the repo's docs are too thin and a minimal bootstrap is worth suggesting
 
 ## When NOT to use
 
@@ -40,22 +38,11 @@ Post-change documentation sweep. Captures non-obvious knowledge into the right d
 
 Before presenting documentation updates, verify:
 
-- [ ] Audience needs covered: setup, public behavior, gotchas, decisions, and failure modes; no redundant implementation inventory
-- [ ] No stale counts introduced (used "N" or kept count accurate)
-- [ ] Internal links verified (no broken references after renames or moves)
-- [ ] Companion instruction files still aligned (AGENTS.md synced if CLAUDE.md changed)
 - [ ] Existing doc surface checked first before creating a new markdown file
-- [ ] Release, API, roadmap, and feature docs updated only if the change actually affected them
-- [ ] No orphaned gotchas for already-fixed issues
-- [ ] Deprecated entries marked with `[DEPRECATED]` prefix and date, not silently removed
+- [ ] README, changelog, API, roadmap, feature, runbook, and migration docs updated only where the change affected them and users need it
+- [ ] No stale counts, dates, scores, or run references introduced or left in touched docs (Step 1.6)
 - [ ] `.env.example` updated if env vars or runtime config changed
-- [ ] If repo docs are too thin, a minimal docs bootstrap was offered to the user as a suggestion, not forced
-- [ ] Size check run (`wc -c`) - instruction files under 40,000 chars
-- [ ] README / quality-evidence sections checked for stale dates, stale counts, and old run references
-- [ ] All roadmap files (committed AND gitignored) checked - their stated version/date matches current HEAD or latest tag
-- [ ] When private and public roadmaps both exist, both are updated, with the public one carrying user-visible highlights only and the private one carrying internal detail
 - [ ] **Docs match code**: commands, flags, config names, screenshots, and API examples are checked against the changed implementation
-- [ ] **Audience path checked**: README, changelog, API docs, runbooks, and migration notes are updated only where users need them
 - [ ] Cross-cutting agent hygiene applied - see `references/agent-hygiene.md`
 
 ## Core Principle
@@ -64,29 +51,11 @@ Before presenting documentation updates, verify:
 
 ---
 
-## Practices
-
-- Prefer generated API/schema docs where the project already has generation tooling.
-- Keep examples minimal but runnable so future verification is cheap.
-- Document behavior changes, deprecations, migration steps, and rollback notes in the place users will look.
-- Remove stale instructions instead of appending contradictory notes.
-- Keep changelog entries user-facing and avoid internal implementation noise.
-
-
 ## Workflow
 
 **Audit-only mode:** When invoked by repo-audit or asked to report/check docs, inspect applicable Steps 1-7, including companion shape and drift, without editing. Skip commit Step 8. Scope all checks to documentation affected by the requested change; private configuration and unrelated roadmaps are not an automatic sweep target.
 
-Copy this checklist and track progress:
-
-- [ ] 1. Identify changes (1.5 roadmap freshness, 1.6 evidence freshness)
-- [ ] 2. Categorize doc impact
-- [ ] 3. Check whether the repo's docs surface is missing or too thin
-- [ ] 4. Update affected docs (or report what needs updating in audit-only mode)
-- [ ] 5. Verify internal links; if any link is broken, fix it and return to Step 5
-- [ ] 6. Audit instruction-file bloat
-- [ ] 7. Sync companion instruction files
-- [ ] 8. Commit doc changes
+Track Steps 1-8 as a checklist, including 1.5 and 1.6.
 
 ### 1. Identify What Changed
 
@@ -96,58 +65,40 @@ Check git diff and conversation context to understand what was modified:
 # Uncommitted changes
 git diff --name-only
 
-# Compare against the roadmap's stated version (as written, then with/without `v`),
-# falling back to the last tag, falling back to the last 10 commits
-ROADMAP_VER=$(grep -hoE 'Current:?\s*v?[0-9]+\.[0-9]+\.[0-9]+' ROADMAP.md docs/ROADMAP.md 2>/dev/null | head -1 | grep -oE 'v?[0-9]+\.[0-9]+\.[0-9]+')
-LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
-BASE=""
-for c in ${ROADMAP_VER:+"$ROADMAP_VER" "v${ROADMAP_VER#v}" "${ROADMAP_VER#v}"} "$LAST_TAG"; do
-  [[ -n "$c" ]] && git rev-parse -q --verify "refs/tags/$c" >/dev/null && { BASE="$c"; break; }
-done
-if [[ -n "$BASE" ]]; then
+# Committed changes since the last tag, or the last 10 commits without one
+if BASE=$(git describe --tags --abbrev=0 2>/dev/null); then
   git log --oneline "$BASE..HEAD"   # empty output = no commits since $BASE
 else
-  echo "No matching tag; showing last 10 commits"
+  echo "No tag; showing last 10 commits"
   git log --oneline -10
 fi
 ```
 
-With a resolved `$BASE`, an empty log means no commits since that tag, not a failed lookup.
+If a roadmap states an older released version than the last tag, start from that version's tag instead.
 
 Scan for changes in: configuration, infrastructure, service deployments, scripts, CI workflows, network/IP assignments, service versions, and anything operational.
 
 ### 1.5. Roadmap Freshness Check
 
-Roadmaps drift the hardest because they restate facts the code, tags, and commit history already prove. Run this check whenever the repo has a roadmap - committed OR gitignored. If none is found, the step is silent; absence of `ROADMAP.md` is not an error.
+Run this check whenever the repo has a roadmap - committed OR gitignored; private ones drift hardest. If none is found, the step is silent; absence of `ROADMAP.md` is not an error.
 
 Run the script in `references/roadmap-freshness.md`. It discovers every roadmap file (tracked and gitignored), parses each `Current` / `Updated` / `Version` header, and reports `ROADMAP DRIFT` when the stated version is older than the latest tag, a release was cut after the header date, or the header is more than 14 calendar days behind HEAD. On drift it widens `RANGE` for Step 2. The reference also has the side-channel check for stale `Scanned` / `as of` dates inside the roadmap body; report those as separate observations.
 
-Do NOT fabricate refreshed content. The user wants staleness called out so they can decide whether to refresh manually, not invented data.
+When you update a roadmap and private and public ones both exist, update both: the public one carries user-visible highlights only, the private one internal detail.
+
+Do NOT fabricate refreshed content. Call the staleness out so the user can decide whether to refresh manually.
 
 ### 1.6. Evidence Freshness Check
 
-README files often contain "quality evidence" paragraphs that rot quietly: old benchmark dates,
-old run IDs, stale skill counts, stale test counts, old release versions, or claims like
-"latest run" that no longer match repository state. Run this check whenever touching README,
-CHANGELOG, release docs, project status docs, or any doc with evidence/quality/status wording.
+Evidence claims rot quietly: benchmark dates, run IDs, scores, skill or test counts, release
+versions, "latest run". Whenever touching README, CHANGELOG, release docs, project status docs, or
+any doc with evidence or quality wording, search it for dates, `N/N` ratios, counts, scores, and
+"latest" or "current" claims.
 
-```bash
-# Find brittle evidence claims in tracked docs.
-DOCS=$(git ls-files '*.md' 'docs/**/*.md' 2>/dev/null)
-if [[ -n "$DOCS" ]]; then
-  printf '%s\n' "$DOCS" | while IFS= read -r doc; do
-    git grep -n -E '([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]+/[0-9]+|quality evidence|benchmark|latest (run|score|evidence|benchmark)|current (run|score|evidence|gates|version)|score[: ]|passed (for|in|on))' -- "$doc" 2>/dev/null || true
-  done
-fi
-# Any claimed count ("N plugins", "N endpoints", "N tests") is only as good as the inventory
-# that proves it. Recount from the repo's own source of truth before repeating the number:
-#   git ls-files '<the tracked glob the claim describes>' | wc -l
-# Do the same for scores, run IDs, and benchmark dates: re-read the artifact that stores them.
-```
-
-Every evidence claim needs its own artifact re-read in the same session - a count from the repo
-inventory, a score or run ID from the file that records it, a date from the report it came from.
-Never restate one from an earlier session or from the doc making the claim.
+Every claim needs its own artifact re-read in the same session: a count from the repo inventory
+(`git ls-files '<the tracked glob the claim describes>' | wc -l`), a score or run ID from the file
+that records it, a date from the report it came from. Never restate one from an earlier session or
+from the doc making the claim.
 
 When a stale evidence claim is found, either update it from the source artifact or rewrite it to
 avoid brittle counts. Good: "Current repository gates pass for the public skill collection."
@@ -159,45 +110,28 @@ Map each change to its documentation targets with the change-type table and the 
 
 ### 3. Check Whether the Repo's Docs Surface Is Missing or Too Thin
 
-If the repo has no meaningful documentation surface, or only a minimal `README.md`, treat that as a separate observation before editing anything.
+The docs are too thin when there is no `docs/` directory and no durable markdown beyond a stub `README.md`, when the `README.md` gives no setup, usage, API, or feature overview, or when changes keep causing drift with nowhere sensible to record it. Treat that as a separate observation before editing anything:
 
-**Examples of "too thin":**
-- No `docs/` directory and no durable markdown files beyond a stub `README.md`
-- A `README.md` that only names the project and gives no setup, usage, API, or feature overview
-- Repeated change-driven doc drift with nowhere sensible to record it
-
-**What to do:**
-- Suggest a minimal docs bootstrap to the user as a dismissable recommendation
-- Keep the suggestion small and concrete, for example: `README.md`, `CHANGELOG.md`, `API.md`, `ROADMAP.md`, or `docs/adr/`
-- Tailor the suggestion to the repo type; don't propose a generic docs tree mechanically
-- If the user declines, continue with the best available existing doc surface and note the limitation
-
-**What NOT to do:**
-- Don't automatically create a full new docs set
-- Don't block routine doc maintenance on the bootstrap suggestion
+- Suggest a minimal docs bootstrap as a dismissable recommendation, small, concrete, and tailored to the repo type, for example `README.md`, `CHANGELOG.md`, `API.md`, `ROADMAP.md`, or `docs/adr/`. Don't create a full documentation set unless the user explicitly asks, and don't block routine doc maintenance on the suggestion.
+- If the user declines, continue with the best available existing doc surface and note the limitation.
+- With no docs at all, add a minimal entry to the project instruction file (CLAUDE.md, AGENTS.md, or equivalent) with the gotcha or operational note that prompted this. If the project has no instruction file, tell the user and suggest creating one with the essential gotcha; don't block on it.
 
 ### 4. Update Affected Docs
 
 **For each affected doc, read it first, then make targeted edits.**
 
 #### What to ADD:
-- Gotchas that aren't obvious from code (e.g., "VIP refuses k8s traffic - use direct IP")
-- Implicit dependencies between components (e.g., "must restart pod after SealedSecret update")
-- Failure modes and their symptoms (e.g., "PLEG unhealthy = container runtime frozen")
-- Workarounds for known issues
+- Gotchas that aren't obvious from code, and implicit dependencies between components (e.g., "must restart pod after SealedSecret update")
+- Failure modes with their symptoms (e.g., "PLEG unhealthy = container runtime frozen"), and workarounds
 - Operational constraints (e.g., "serial: 1 required - removing it updates all nodes simultaneously")
 - Operational timing - when a procedure must run relative to a deployment step, say so explicitly (e.g., "Redis FLUSHALL must run after the new image is deployed but before traffic is routed back")
 - Connection strings and service endpoints when IPs, ports, or hostnames change
 - Decisions and their rationale
 - User-visible feature additions, removals, and caveats in the doc where readers expect them
-- Release-facing deltas: upgraded versions, upgrade notes, breaking changes, and migration pointers
-- API behavior changes in `API.md`, endpoint docs, or the repo's canonical API surface
+- Release-facing deltas: upgraded versions, upgrade notes, breaking changes, migration pointers, and rollback notes
+- API behavior changes in `API.md`, endpoint docs, or the repo's canonical API surface; use the project's API or schema doc generator where it has one
 
-#### When no docs exist yet:
-- Don't create a full documentation set from scratch unless the user explicitly asks
-- DO offer a minimal docs bootstrap suggestion if the repo is under-documented
-- DO add a minimal entry to the project instruction file (CLAUDE.md, AGENTS.md, or equivalent) with the gotcha or operational note that prompted this
-- If the project has no instruction file at all, note this to the user and suggest creating one with the essential gotcha. Don't block on it.
+Replace stale instructions instead of appending contradictory notes. Keep examples minimal but runnable, and changelog entries user-facing.
 
 #### What NOT to add:
 - Implementation defaults that the intended reader does not need for setup or correct use
@@ -247,7 +181,7 @@ After updates, review the project's shared instruction file critically:
 - Information is now in a runbook (replace with pointer)
 - A section restates what's in the source (e.g., listing every container image tag)
 - Multiple bullet points say the same thing differently
-- A migration or one-time procedure is fully complete and won't recur
+- A migration or one-time procedure is fully complete, verified, and won't recur (keep a one-liner)
 - Version numbers that Renovate/CI keeps current automatically
 
 **Keep if:**
@@ -275,10 +209,6 @@ Record the initial staged and dirty state before editing. Keep a list of task-ow
 
 Before committing, inspect the complete staged diff and compare it with the initial index. If unrelated work was already staged, preserve it and leave the task's edits uncommitted unless the user has authorized an isolation method. Do not reset another person's index, stage every dirty Markdown file, or commit the whole index merely because some documentation changed. Follow the repository's commit workflow only when committing is within the request's scope.
 
-## Quick Reference: File Locations
-
-The file, purpose, and committed-or-not table is in `references/doc-targets.md`.
-
 ## Handling Deprecated Features
 
 When a feature, service, or API is deprecated during a session:
@@ -290,20 +220,7 @@ When a feature, service, or API is deprecated during a session:
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** UPDATE-DOCS
-- **Deliverable bucket:** `audits`
-- **Mode:** always-on. Every invocation applies the reporting size and evidence rules in `references/output-contract.md`.
-- **Deliverable path:** `docs/local/audits/update-docs/<YYYY-MM-DD>-<slug>.md`
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract).
-
-## Related Skills
-
-- **repo-audit** - orchestrates code-review, code-simplification, security-audit, and update-docs in
-  parallel. Update-docs is one of the four passes.
-- **git** - for commit message conventions and PR descriptions. Update-docs covers project
-  documentation files; git covers version control operations.
+Follow `references/output-contract.md` on every invocation. Path: `docs/local/audits/update-docs/<YYYY-MM-DD>-<slug>.md`.
 
 ## Reference Files
 
@@ -314,23 +231,8 @@ See `references/output-contract.md` for the full contract.
 
 ---
 
-## Common Mistakes
-
-- **Documenting everything**: Avoid repeating implementation inventories. Include a default when readers need it to configure or use the product correctly.
-- **Stale quality evidence**: README claims like "latest run", "current score", or "39/39 skills" must be checked against the source artifact in the same session.
-- **Orphaned gotchas**: A gotcha about a bug that was fixed 3 months ago is noise. Prune regularly.
-- **Assuming every merge needs docs**: A merged PR is a strong hint, not an automatic docs task. Check for actual drift.
-- **Forgetting non-README surfaces**: API changes belong in `API.md`; release deltas belong in `CHANGELOG.md`; feature drift belongs in feature docs.
-- **Over-documenting migrations**: Once a migration is complete and verified, condense to a one-liner and remove the step-by-step procedure.
-- **Deleting deprecated docs too early**: Follow repository and explicit user policy; no-reference evidence does not waive its grace period. Use the two-completed-release fallback above only when neither defines retirement conditions.
-- **Skipping the roadmap header check**: A roadmap with `Current: v0.27` while HEAD is on `v0.43` is the loudest possible drift signal. Always parse and compare the header before deciding whether the roadmap needs updates.
-- **Treating a gitignored roadmap as out of scope**: Private roadmaps drift hardest because nobody complains about them publicly. Run the freshness check against ALL roadmaps the `find` command surfaces, not just tracked ones.
-
----
-
 ## Rules
 
-- **Document deltas, not defaults.** Capture what changed, what broke, and what future sessions need to know.
-- **Treat merged PRs and releases as doc-drift signals, not guarantees.** Verify likely impact before editing.
+- **Treat merged PRs and releases as doc-drift signals, not guarantees.** Check for actual drift before editing.
 - **Prefer the right existing doc over the nearest convenient one.** Put API changes in API docs, release deltas in changelogs, and planning changes in roadmap/status docs.
 - **Do not rewrite healthy docs for style alone.** Keep edits tied to real operational value.
