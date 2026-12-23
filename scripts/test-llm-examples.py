@@ -3,6 +3,7 @@
 
 import contextlib
 import io
+import json
 import re
 import sys
 import types
@@ -46,7 +47,12 @@ def run(source: str, response: types.SimpleNamespace):
         assert schema["properties"]["age"]["minimum"] == 0
         assert schema["properties"]["age"]["maximum"] == 150
         assert schema["properties"]["topics"]["maxItems"] == 10
-        if instance.get("age", 0) > 150 or len(instance.get("topics", [])) > 10:
+        if set(schema["required"]) - set(instance):
+            raise ValueError("required field missing")
+        for name, value in instance.items():
+            if value is None and "null" not in schema["properties"][name]["type"]:
+                raise ValueError(f"{name} cannot be null")
+        if (instance["age"] or 0) > 150 or len(instance["topics"]) > 10:
             raise ValueError("application constraint violated")
 
     module.validate = validate
@@ -110,6 +116,9 @@ def check_anthropic_structured() -> None:
     assert request["model"] == "claude-sonnet-5-6"
     check_schema(request["output_config"]["format"]["schema"])
     assert "thinking" not in request
+    absent = {"name": "Ada", "age": None, "email": None, "topics": []}
+    namespace, _ = run(source, types.SimpleNamespace(stop_reason="end_turn", content=[block("text", text=json.dumps(absent))]))
+    assert namespace["data"] == absent
     split = [block("text", text='{"name":'), block("text", text=value)]
     namespace, _ = run(source, types.SimpleNamespace(stop_reason="end_turn", content=split))
     assert namespace["data"]["name"] == "Ada"
@@ -117,11 +126,11 @@ def check_anthropic_structured() -> None:
         rejects(source, types.SimpleNamespace(stop_reason=stop, content=response.content))
     for content in ([block("thinking")], [block("text", text="invalid JSON")]):
         rejects(source, types.SimpleNamespace(stop_reason="end_turn", content=content))
-    rejects(source, types.SimpleNamespace(stop_reason="end_turn", content=[block("text", text='{"name":"Ada","email":"ada@example.com","age":151}')]))
+    rejects(source, types.SimpleNamespace(stop_reason="end_turn", content=[block("text", text=value.replace("37", "151"))]))
 
     # The strict-tool fence explicitly reuses the first fence's schema setup.
     strict = source.split("\nresponse = ", 1)[0] + "\n" + example("llm-patterns.md", heading, 1)
-    tool = block("tool_use", name="extract_info", input={"name": "Ada", "email": "ada@example.com"})
+    tool = block("tool_use", name="extract_info", input=absent)
     namespace, calls = run(strict, types.SimpleNamespace(stop_reason="tool_use", content=[block("thinking"), tool]))
     assert namespace["data"] == tool.input
     assert len(namespace["_validations"]) == 1

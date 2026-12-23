@@ -208,8 +208,9 @@ Use JSON outputs (`output_config.format`) for a validated response body, and str
 when the model needs to call tools. Both use a
 [JSON Schema subset](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules#json-schema-limitations):
 objects require `additionalProperties: false`; raw schemas cannot use numerical bounds or
-`maxItems`. Keep those constraints in application validation rather than removing them. Allow
-`null` for a required value the source may lack, or the model can invent one.
+`maxItems`. Keep those constraints in application validation rather than removing them. In the
+extraction schemas below every field is required, and `null` or an empty list means the source
+lacks it; otherwise the model can invent a value.
 
 ```python
 from copy import deepcopy
@@ -219,16 +220,16 @@ from jsonschema import FormatChecker, validate
 WIRE_SCHEMA = {
     "type": "object",
     "properties": {
-        "name": {"type": "string"},
-        "age": {"type": "integer", "description": "Age from 0 to 150"},
-        "email": {"type": "string", "format": "email"},
+        "name": {"type": ["string", "null"]},
+        "age": {"type": ["integer", "null"], "description": "Age from 0 to 150"},
+        "email": {"type": ["string", "null"], "format": "email"},
         "topics": {
             "type": "array",
             "items": {"type": "string"},
             "description": "At most 10 topics",
         },
     },
-    "required": ["name", "email"],
+    "required": ["name", "age", "email", "topics"],
     "additionalProperties": False,
 }
 APPLICATION_SCHEMA = deepcopy(WIRE_SCHEMA)
@@ -300,9 +301,9 @@ response = client.responses.create(
             "schema": {
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string"},
+                    "name": {"type": ["string", "null"]},
                     "age": {"type": ["integer", "null"]},
-                    "email": {"type": "string"},
+                    "email": {"type": ["string", "null"]},
                 },
                 "required": ["name", "age", "email"],
                 "additionalProperties": False,
@@ -331,9 +332,9 @@ const { output } = await generateText({
   model: anthropic("claude-sonnet-5-6"),
   output: Output.object({
     schema: z.object({
-      name: z.string(),
-      age: z.number().int().min(0).max(150).optional(),
-      email: z.string().email(),
+      name: z.string().nullable(),
+      age: z.number().int().min(0).max(150).nullable(),
+      email: z.string().email().nullable(),
       topics: z.array(z.string()).max(10),
     }),
   }),
