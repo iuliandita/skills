@@ -54,7 +54,7 @@ Before returning any security audit report, verify:
 - [ ] **OWASP mapping present**: each finding maps to the relevant OWASP Top 10:2025 category
 - [ ] **Remediation is specific**: concrete fix per finding, not generic advice ("validate input" is insufficient)
 - [ ] **Commit SHA recorded**: report anchored to a specific point in time
-- [ ] **Report kept local**: wrote the dated report under `docs/local/audits/security-audit/` and verified `docs/local/` is gitignored
+- [ ] **Report kept local**: wrote the dated report under `docs/local/audits/security-audit/` and verified `docs/local/` is gitignored; removed the scan directory
 - [ ] **Known incidents checked**: dependency audit verified against the known supply chain incidents listed in Step 3 (event-stream, ua-parser-js, colors any version, faker, polyfill.io, xz-utils, trivy 0.69.4-0.69.6, TrapDoor, Mini Shai-Hulud worm, outdated lodash), not just CVE databases
 - [ ] **Agentic risks covered** (when applicable): MCP servers, AI tool handlers, prompt injection surfaces audited if present
 - [ ] **Scope respected**: no external service probing, no DAST, repo-only analysis
@@ -76,14 +76,15 @@ Run the cheap secret and dependency passes early. In the manual passes, prioriti
 3. Missing tools: note as "skipped (not installed)" in the report. Don't install without asking. **Critical tools** (at least one must be available): `betterleaks` or `gitleaks` or `trufflehog` (secret scanning), `semgrep` (static analysis). If all critical tools are missing, warn that the audit will be manual-only and significantly less thorough.
 4. Determine scope: user-specified files > uncommitted changes (offer choice) > full repo.
 5. Record current commit SHA for the report.
+6. Create a private directory (mode 700) for raw scanner reports: `SCAN_DIR=$(mktemp -d) && echo "$SCAN_DIR"`. If shell state does not carry over between commands, set `SCAN_DIR` to the printed path again.
 
 ### Step 2: Secret Scanning (Pass 1 - Automated)
 
 Find hardcoded credentials, API keys, tokens, and secrets in code and git history.
 
 **Tools** (preference order, use whatever's available):
-1. `betterleaks detect --source .` or `gitleaks detect --source . --report-format json --report-path /tmp/gitleaks-report.json`
-2. `trufflehog filesystem . --json > /tmp/trufflehog-report.json`
+1. `betterleaks git . --redact --report-format json --report-path "$SCAN_DIR/betterleaks.json"` (2.x replaces both report flags with `--output "$SCAN_DIR/betterleaks.json"`) or `gitleaks git . --redact --report-format json --report-path "$SCAN_DIR/gitleaks.json"`
+2. `set -o pipefail; trufflehog filesystem . --json | jq -c '{DetectorName, Verified, SourceMetadata}' > "$SCAN_DIR/trufflehog.json"`. TruffleHog has no redaction flag, so the filter keeps only detector and location. Without `jq`, write the raw JSON to the same directory.
 3. **Fallback**: use `rg`, `grep`, or equivalent pattern search with `references/grep-patterns.md` (Secret Scanning Fallback section)
 
 Also check git history for committed-then-removed secrets: `git log --all --diff-filter=A -- '*.env*'`
@@ -161,7 +162,7 @@ If the codebase uses LLMs, AI agents, MCP servers, or AI-generated code, check f
 Find code-level vulnerabilities via AST-aware analysis.
 
 **Tools**:
-1. `semgrep scan --config auto --json --output /tmp/semgrep-report.json .` (or `--config p/owasp-top-ten --config p/javascript --config p/typescript`)
+1. `semgrep scan --config auto --json --output "$SCAN_DIR/semgrep.json" .` (or `--config p/owasp-top-ten --config p/javascript --config p/typescript`)
 2. `bandit -r src/ -f json` (Python only - includes B614 unsafe `torch.load()` and B615 insecure Hugging Face model downloads since 1.9.x)
 3. Check for `eslint-plugin-security` in devDependencies (JS/TS)
 
@@ -233,6 +234,8 @@ Read `references/report-guide.md` for the severity classification, OWASP mapping
 Separate confirmed vulnerabilities, hardening recommendations, and open questions; give each material finding a remediation and a verification step. Protect sensitive findings and reproduction data.
 
 Save to `docs/local/audits/security-audit/<YYYY-MM-DD>-<slug>.md`. The report contains vulnerability details, so run `git check-ignore -q docs/local/audits/security-audit/<file>` before writing it. If it fails, offer to add the bare `docs/local/` rule, then rerun the check; do not write the report until it passes.
+
+When the audit ends or stops early, remove the raw scanner reports: `rm -r -- "${SCAN_DIR:?}"`.
 
 ---
 
