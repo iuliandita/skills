@@ -170,12 +170,15 @@ If this returns nothing useful AND no language manifest matched, follow the "No 
 bun test && echo "ok"
 
 # RIGHT - capture output, verify tests actually ran
-LOG_DIR=$(mktemp -d) || exit 1
-rc=0; bun test >"$LOG_DIR/test.log" 2>&1 || rc=$?
-cat "$LOG_DIR/test.log"
-grep -E "(passed|failed|skipped|tests)" "$LOG_DIR/test.log"
-rm -r -- "$LOG_DIR"
-echo "test exit status: $rc"
+(
+  LOG_DIR=$(mktemp -d) || exit 1
+  trap 'rm -r "$LOG_DIR"' EXIT
+  trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 141' PIPE; trap 'exit 143' TERM
+  rc=0; bun test >"$LOG_DIR/test.log" 2>&1 || rc=$?
+  cat "$LOG_DIR/test.log"
+  grep -E "(passed|failed|skipped|tests)" "$LOG_DIR/test.log" || echo "no test summary found"
+  exit "$rc"
+)
 ```
 
 Common traps:
