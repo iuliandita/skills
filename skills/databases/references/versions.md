@@ -9,8 +9,8 @@ pins:
     version: "9.0.2"
     source: "https://www.mongodb.com/legal/support-policy/lifecycles"
   - tool: "MongoDB 8.0 lane"
-    version: "8.0.34"
-    source: "https://www.mongodb.com/legal/support-policy/lifecycles"
+    version: "8.0.41"
+    source: "https://www.mongodb.com/docs/manual/release-notes/8.0/"
   - tool: "MariaDB"
     version: "11.8.9"
     source: "https://mariadb.org/about/#maintenance-policy"
@@ -45,13 +45,16 @@ pins:
 
 # Databases target versions
 
-Pins referenced by `../SKILL.md`, moved unchanged from the former inline block (migration, no refresh). Reverify against the source before use if the receipt exceeds 120 days. Source URLs not present in the original text are canonical release pages.
+Pins referenced by `../SKILL.md`. The receipt date records the original migration.
+Individually rechecked pins carry their dates in the notes. Reverify against the source
+before use if the receipt exceeds 120 days. Source URLs not present in the original text
+are canonical release pages.
 
 | Tool | Version | Source | Notes |
 |---|---|---|---|
 | PostgreSQL | 18.6 | <https://www.postgresql.org/support/versioning/> | EOL 2030-11; August 13, 2026 release. Back-branches: 17.11, 16.15, 15.19, 14.24 (EOL 2026-11-12 - plan the upgrade off 14 now). PostgreSQL 19 RC 1 (2026-10-15) is for testing only |
 | MongoDB | 9.0.2 | <https://www.mongodb.com/legal/support-policy/lifecycles> | New major, GA 2026-09-28, EOL 2031-10. Rapid lane is Atlas-only with a short window - verify live before pinning |
-| MongoDB 8.0 lane | 8.0.34 | <https://www.mongodb.com/legal/support-policy/lifecycles> | EOL 2029-10; 8.0.32 fixes CVE-2026-89099 and is the security floor for the 8.0 lane |
+| MongoDB 8.0 lane | 8.0.41 | <https://www.mongodb.com/docs/manual/release-notes/8.0/> | EOL 2029-10. 8.0.32 fixes CVE-2026-89099. Use 8.0.40 or later for the December security fixes. Verified 2026-12-23. |
 | MariaDB | 11.8.9 | <https://mariadb.org/about/#maintenance-policy> | LTS, EOL 2028-06 |
 | MariaDB | 12.3.3 | <https://mariadb.org/about/#maintenance-policy> | LTS, EOL 2029-06. 13.x rolling GA is quarterly and EOLs at each successor - verify live |
 | MySQL | 8.4.12 | <https://github.com/mysql/mysql-server/tags> | LTS; August 18, 2026 release |

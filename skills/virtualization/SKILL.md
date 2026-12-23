@@ -64,7 +64,7 @@ generated VM config, Terraform HCL, or Packer template, verify against this list
   `floating = 0`; keep native Proxmox `balloon: 0` syntax separate
 - [ ] CPU type is `host` for production (full feature passthrough), not `kvm64`/`qemu64`
 - [ ] NUMA enabled for multi-socket or large-memory VMs
-- [ ] QEMU guest agent enabled (cloud-init installs it, but verify)
+- [ ] QEMU guest agent enabled on the VM and installed and running in the guest
 - [ ] Cloud-init interface specified (bpg/proxmox defaults to ide2 when null)
 - [ ] Terraform lifecycle: `prevent_destroy` on VMs, `ignore_changes` on `node_name`; ignore `disk` only when disks are grown on the host
 - [ ] One owner of disk size: grow via `disk.size` in bpg/proxmox (live when `disk` is in `hotplug`), or via `qm resize` with `disk` ignored, never both
@@ -141,8 +141,8 @@ Follow the domain-specific reference file. Key principles:
 
 - **Use cloud-init for provisioning.** Don't manually configure VMs after creation. Inject SSH
   keys, network config, packages, and user accounts via cloud-init.
-- **Use virtio everywhere.** Disk (virtio-scsi), network (virtio-net), display (virtio-gpu for
-  headless). IDE and e1000 exist for legacy OS compatibility only.
+- **Use virtio for disk and network.** Use virtio-scsi for disks and virtio-net for networking.
+  Use `serial0` for headless cloud images with a serial console and `virtio` display for GUI VMs.
 - **Pin CPU type to `host`.** Emulated CPU types (kvm64, qemu64) hide features the guest needs
   (AES-NI, AVX, SSE4). Use `host` unless you need live migration across heterogeneous hardware.
 - **Test disk config changes with shutdown/start, not reboot.** Shut down gracefully with
@@ -180,9 +180,23 @@ The fastest path to a production-ready VM. Skip Packer and ISO installs for stan
    `qm set 100 --scsi0 local-lvm:vm-100-disk-0,discard=on,iothread=1,ssd=1 --boot order=scsi0`
 4. Add cloud-init drive and configure:
    `qm set 100 --ide2 local-lvm:cloudinit`
+   `qm set 100 --serial0 socket --vga serial0`
    `qm set 100 --ciuser admin --sshkeys ~/.ssh/id_ed25519.pub --ipconfig0 ip=10.0.0.100/24,gw=10.0.0.1`
-5. Start: `qm start 100`
-6. Verify: `qm agent 100 ping` (may take 1-2 min on first boot while cloud-init runs)
+5. On storage with snippets enabled, save the following as `guest-agent.yaml`. Attach it as
+   cloud-init vendor data with `qm set 100 --cicustom "vendor=local:snippets/guest-agent.yaml"`,
+   using the actual snippet storage ID. This preserves the generated user and network config.
+
+   ```yaml
+   #cloud-config
+   packages:
+     - qemu-guest-agent
+   runcmd:
+     - [systemctl, start, qemu-guest-agent]
+   ```
+
+6. Start: `qm start 100`
+7. Wait for `cloud-init status --wait` in the guest, then verify from the host with
+   `qm agent 100 ping`.
 
 To make a reusable template from this booted VM, reset per-instance state in the guest first:
 `sudo cloud-init clean --logs --machine-id && sudo rm -f /etc/ssh/ssh_host_* && sudo poweroff`
