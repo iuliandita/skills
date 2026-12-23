@@ -1,7 +1,7 @@
 ---
 name: kubernetes-health
 description: >
-  Read-only live cluster health check: nodes, pods, events, storage, networking, GitOps sync. Use for "is the cluster healthy" or post-upgrade checks.
+  Live Kubernetes cluster health check, read-only: nodes, pods, events, storage, networking, GitOps sync. Use for "is the cluster healthy" or post-upgrade checks.
 license: MIT
 compatibility: "Requires kubectl; jq for the event-window check. Optional: helm, openssl, dig, ssh"
 metadata:
@@ -26,10 +26,12 @@ Local users may add ignored protected overlays for aliases and environment-speci
 
 ## When NOT to use
 
-- Writing or reviewing Kubernetes manifests - use **kubernetes**
-- Writing Helm charts, Kustomize overlays, or IaC - use **kubernetes** or **terraform**
+- Writing or reviewing Kubernetes manifests, Helm charts, Kustomize overlays, or GitOps config - use **kubernetes**; live reconciliation checks stay here
+- Writing IaC or changing infrastructure state - use **terraform**
 - Changing resources, restarting pods, deleting objects, or applying fixes - ask for explicit escalation
 - Debugging one application deeply after the broad sweep identifies it - use the relevant domain skill
+- Debugging DNS, routing, proxies, VPNs, or Linux networking - use **networking**
+- Reviewing security controls or vulnerability posture beyond read-only cluster signals - use **security-audit**
 - Unknown-root-cause debugging or triage - use **debug-triage**
 
 ---
@@ -173,19 +175,8 @@ Return a concise report:
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** KUBERNETES-HEALTH
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/kubernetes-health/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **kubernetes** - write or review manifests, Helm charts, Kustomize, and GitOps config
-- **networking** - debug DNS, routing, proxies, VPNs, and Linux networking
-- **security-audit** - review security controls or vulnerability posture beyond read-only cluster signals
-- **terraform** - change infrastructure definitions or state
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+repo content; answer questions, teach, and create new content without it. Bucket: `audits`.
 
 ## Rules
 

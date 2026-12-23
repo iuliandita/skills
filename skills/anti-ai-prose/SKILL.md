@@ -28,11 +28,11 @@ Based in part on [Wikipedia: Signs of AI writing](https://en.wikipedia.org/wiki/
 
 ## When NOT to use
 
-- Code quality, over-abstraction, dependency creep, stale idioms - use **code-simplification**
+- Code quality, over-abstraction, dependency creep, stale idioms - use **code-simplification**; in a repo audit, run it for code and this skill for docs
 - Doc drift after a feature change, API rename, or config update - use **update-docs**
 - Generating or restructuring a prompt from rough notes - use **prompt-generator**
 - Correctness bugs, logic errors, edge cases - use **code-review**
-- Security review of auth, secrets, or attack surface - use **security-audit**, or **repo-audit** for a full multi-dimensional repo audit
+- Security review of auth, secrets, or attack surface - use **security-audit**, or **repo-audit** for a full multi-dimensional repo audit (its quick mode skips this skill, exhaustive mode includes it)
 
 ---
 
@@ -321,21 +321,7 @@ Inline mode has no output format: the cleaned prose is the output.
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** ANTI-AI-PROSE
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional, split on the two modes above. **Audit mode** (a file, paste, diff, or directory handed over for review) applies the reporting size and evidence rules in `references/output-contract.md`. **Inline mode** (filtering your own conversational output as you write it) emits nothing: no header, no findings, no deliverable, no announcement that the skill ran.
-- **Deliverable path:** `docs/local/audits/anti-ai-prose/<YYYY-MM-DD>-<slug>.md`
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract).
-
-## Related Skills
-
-- **code-simplification** - code quality audit. When auditing a repo, run code-simplification for code and anti-ai-prose for docs. Deliberately complementary.
-- **update-docs** - keeps docs accurate after feature changes. Anti-ai-prose covers voice, update-docs covers factual drift.
-- **prompt-generator** - structures a rough draft into an LLM prompt, for generating cleaner prose next time.
-- **repo-audit** - orchestrates code-review, code-simplification, security-audit, and update-docs. Quick mode omits anti-ai-prose; exhaustive mode includes it in code quality.
-- **code-review** - logic and correctness. Anti-ai-prose only touches prose.
+Follow `references/output-contract.md` in audit mode; inline mode reports nothing. Bucket: `audits`.
 
 ## Rules
 

@@ -52,7 +52,7 @@ def run_agent(user_query: str, tools: list[dict], max_iterations: int = 15) -> s
     while iterations < max_iterations:
         iterations += 1
         response = client.messages.create(
-            model="claude-sonnet-5-5",
+            model="claude-sonnet-5-6",
             max_tokens=16000,  # thinking and tool calls share this cap
             output_config={"effort": "medium"},
             tools=tools,
@@ -93,11 +93,11 @@ def run_agent(user_query: str, tools: list[dict], max_iterations: int = 15) -> s
     return "Agent reached maximum iterations without completing the task."
 ```
 
-For Sonnet 5.5, preserve the full content blocks and append tool results without rewriting
-earlier history. Thinking signatures can bind blocks to that history. Use automatic tool
-choice; forced `any`/`tool` choices return 400. Progress between tools arrives in `thinking`
+For Sonnet 5.6, preserve the full content blocks, including empty thinking blocks, and append
+tool results. Changing `system`, `tools`, or an earlier message returns 400 by default. Use
+automatic tool choice; forced `any`/`tool` choices return 400. Progress between tools arrives in `thinking`
 blocks, not ordinary text; see [provider state and progress](llm-patterns.md) and the
-[Sonnet 5.5 migration guide](https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide).
+[Sonnet 5.6 migration guide](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide).
 
 ### Cost-bounded loop variant
 
@@ -221,7 +221,7 @@ result = app.invoke({"messages": [("user", "Continue from where we left off")]},
 ## 4. OpenAI Agents SDK
 
 Lightweight multi-agent framework with built-in tracing and handoffs. The Python SDK uses
-Responses by default; make that path explicit for GPT-6.1 Sol tools and do not override it
+Responses by default; make that path explicit for GPT-6.2 Sol tools and do not override it
 with Chat Completions. See [SDK models](https://openai.github.io/openai-agents-python/models/).
 
 ```python
@@ -279,7 +279,7 @@ result = Runner.run_sync(triage_agent, user_message)
 ### Native Responses delegation (beta)
 
 The [Responses multi-agent beta](https://developers.openai.com/api/docs/guides/responses-multi-agent)
-lets GPT-6.1 Sol coordinate hosted subagents. This is separate from SDK handoffs: all hosted
+lets GPT-6.2 Sol coordinate hosted subagents. This is separate from SDK handoffs: all hosted
 agents share the request's model and tools, so use application orchestration when workers
 need different model tiers or permissions. Enable it only for independent, bounded tasks.
 
@@ -386,7 +386,7 @@ The message history itself. Manage by:
 - Keeping a sliding window of recent messages
 
 Choose the history policy for the provider. Text-only conversation summaries can be useful;
-they do not replace provider reasoning or tool state. Sonnet 5.5 tool loops must preserve
+they do not replace provider reasoning or tool state. Sonnet 5.6 tool loops must preserve
 bound thinking blocks and append-only history, or use the provider's supported compaction
 path. With Responses, preserve reasoning and encrypted compaction items, or continue via
 `previous_response_id`; do not manually prune that chain. See

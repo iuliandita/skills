@@ -30,6 +30,8 @@ exclude = [
   "^https://slsa\\.dev/",
   # VirtualBox downloads page cited by virtualization; reachable in a browser, 410 from CI runners (#449).
   "^https://www\\.virtualbox\\.org/wiki/Downloads$",
+  # WireGuard source repository cited by networking; reachable in a browser, 502 from CI runners (#540).
+  "^https://git\\.zx2c4\\.com/",
   # Changelog compare links; the newest one names a tag that exists only once the release is cut.
   "^https://github\\.com/iuliandita/skills/compare/v[0-9]+\\.[0-9]+\\.[0-9]+\\.\\.\\.(?:v[0-9]+\\.[0-9]+\\.[0-9]+|HEAD)$"
 ]

@@ -31,7 +31,7 @@ means two sets of webhooks, two runners, double the secret surface.
 
 ## Forgejo Actions patterns
 
-Forgejo workflow templates and operations. The key-differences table lives in `SKILL.md`.
+Forgejo workflow templates and operations. The key-differences table is under "Key differences from GitHub Actions" below.
 
 ### Forgejo workflow template
 
@@ -172,8 +172,8 @@ jobs:
 ## Gitea Actions
 
 Same `act`-based engine as Forgejo Actions, same GitHub Actions syntax subset, same SHA
-pinning and action resolution concerns. All Forgejo Actions guidance (the `SKILL.md` key-differences
-table and the Forgejo Actions patterns section above) applies, with these differences:
+pinning and action resolution concerns. All Forgejo Actions guidance (the key-differences table below
+and the Forgejo Actions patterns section above) applies, with these differences:
 
 | Aspect | Forgejo Actions | Gitea Actions |
 |--------|-----------------|---------------|
@@ -393,7 +393,7 @@ the YAML is related but not drop-in compatible.
 
 ## Cross-references
 
-- Forgejo Actions patterns (same engine, mostly transferable): Forgejo Actions patterns section above and the `SKILL.md` key-differences table
+- Forgejo Actions patterns (same engine, mostly transferable): Forgejo Actions patterns section above and the key-differences table below
 - GitHub Actions supply chain hardening: `references/github-actions.md`
 - Supply chain incident patterns: `references/supply-chain.md`
 
@@ -415,7 +415,7 @@ It reuses the workflow syntax but makes no compatibility guarantees.
 | **Matrix + dynamic runs-on** | Supported | Supported since v14.0 |
 | **LXC execution** | Not supported | Supported (Forgejo-specific) |
 
-Read `references/forgejo-gitea-actions.md` (Forgejo Actions patterns) for the workflow and
+See [Forgejo Actions patterns](#forgejo-actions-patterns) for the workflow and
 release templates, action SHA discovery on a Forgejo mirror, Forgejo gotchas (TLS, missing
 tools, unenforced `permissions:`), and `fj` Actions management.
 
@@ -429,6 +429,6 @@ Quick rule of thumb: if you are migrating from GitHub or want one service to ope
 use Gitea Actions. If you need proper matrix builds, caching primitives, or lighter
 resource usage, use Woodpecker. Do not run both against the same repo.
 
-See `references/forgejo-gitea-actions.md` for: action SHA discovery, Gitea-vs-Forgejo Actions
+See [Gitea Actions](#gitea-actions), [Woodpecker CI](#woodpecker-ci) and [Drone](#drone-legacy) for: action SHA discovery, Gitea-vs-Forgejo Actions
 differences, Woodpecker YAML examples, plugin vs command steps, OAuth setup, matrix
 patterns, and Drone migration guidance.

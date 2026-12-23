@@ -40,10 +40,10 @@ choosing dependencies or using an unfamiliar API; do not migrate frameworks for 
 - Code duplication, invented APIs, or over-abstraction - use **code-simplification**
 - Prose review outside the interface - use **anti-ai-prose**
 - Backend API design - use **backend-api**
-- Localization catalogs and translation coverage - use **i18n-localization**
+- Localization catalogs, translation coverage, and locale-specific formatting - use **i18n-localization**
 - Test strategy and automated test authoring - use **testing**. This skill owns rendered
   visual inspection and the UI behaviors that need verification
-- Product strategy or architecture decisions - use **plan-review**
+- Product strategy, business-model, or architecture decisions - use **plan-review**
 
 ## AI Self-Check
 
@@ -131,6 +131,8 @@ comprehension or contradict the user's requested style.
   controls that cannot perform their named action; do not ship clickable placeholders
 - Use type, alignment, spacing, and grouping to make hierarchy clear. Cards, gradients,
   centered layouts, and standard fonts are legitimate when they serve the brief
+- Remove subtitles that repeat a heading. Keep instructions users need to act, such as a
+  field's format or limit, and associate field hints with their controls
 - Read `references/ai-tells.md` when checking generic composition. Its alternatives are
   diagnostic examples, not a replacement house style
 - Make controls functional and use semantic elements, accessible names, visible focus, and
@@ -210,21 +212,8 @@ in severity-ranked findings; keep info notes outside the fix-ticket table.
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** FRONTEND-DESIGN
-- **Deliverable bucket:** `deliverables`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing UI/UX (e.g., "review my landing page"), apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/deliverables/ui-build/<YYYY-MM-DD>-<slug>.md`. When invoked to **build a new artifact or generate content** (its primary mode - producing UI code in chat), respond freely without the contract; build-mode behavior is unchanged.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **code-simplification** - implementation quality and unnecessary abstractions
-- **anti-ai-prose** - prose review; interface copy remains part of this skill
-- **code-review** - code correctness beyond visual design
-- **i18n-localization** - translation coverage and locale behavior
-- **testing** - automated verification and regression tests
-- **plan-review** - product, business, and architecture decisions
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+UI/UX; build UI without it. Path: `docs/local/deliverables/ui-build/<YYYY-MM-DD>-<slug>.md`.
 
 ## Rules
 

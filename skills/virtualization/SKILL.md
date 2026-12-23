@@ -37,8 +37,8 @@ in that file). Do not restate version numbers here.
 ## When NOT to use
 
 - Kubernetes manifests, Helm charts, container orchestration (use **kubernetes**)
-- General Terraform/OpenTofu HCL patterns, state, modules (use **terraform**)
-- Network config not hypervisor-specific: DNS, VPNs, reverse proxies (use **networking**)
+- General Terraform/OpenTofu HCL patterns, state, modules (use **terraform**); bpg/proxmox provider patterns stay here
+- Network config not hypervisor-specific: DNS, VPNs, reverse proxies, nftables (use **networking**); VM bridges, VLANs, and virtio-net stay here
 - Ansible playbooks and configuration management (use **ansible**)
 - Docker/container image optimization (use **docker**)
 - OPNsense/pfSense firewall management (use **opnsense-pfsense**)
@@ -64,7 +64,7 @@ generated VM config, Terraform HCL, or Packer template, verify against this list
   `floating = 0`; keep native Proxmox `balloon: 0` syntax separate
 - [ ] CPU type is `host` for production (full feature passthrough), not `kvm64`/`qemu64`
 - [ ] NUMA enabled for multi-socket or large-memory VMs
-- [ ] QEMU guest agent enabled (cloud-init installs it, but verify)
+- [ ] QEMU guest agent enabled on the VM and installed and running in the guest
 - [ ] Cloud-init interface specified (bpg/proxmox defaults to ide2 when null)
 - [ ] Terraform lifecycle: `prevent_destroy` on VMs, `ignore_changes` on `node_name`; ignore `disk` only when disks are grown on the host
 - [ ] One owner of disk size: grow via `disk.size` in bpg/proxmox (live when `disk` is in `hotplug`), or via `qm resize` with `disk` ignored, never both
@@ -141,8 +141,8 @@ Follow the domain-specific reference file. Key principles:
 
 - **Use cloud-init for provisioning.** Don't manually configure VMs after creation. Inject SSH
   keys, network config, packages, and user accounts via cloud-init.
-- **Use virtio everywhere.** Disk (virtio-scsi), network (virtio-net), display (virtio-gpu for
-  headless). IDE and e1000 exist for legacy OS compatibility only.
+- **Use virtio for disk and network.** Use virtio-scsi for disks and virtio-net for networking.
+  Use `serial0` for headless cloud images with a serial console and `virtio` display for GUI VMs.
 - **Pin CPU type to `host`.** Emulated CPU types (kvm64, qemu64) hide features the guest needs
   (AES-NI, AVX, SSE4). Use `host` unless you need live migration across heterogeneous hardware.
 - **Test disk config changes with shutdown/start, not reboot.** Shut down gracefully with
@@ -180,9 +180,23 @@ The fastest path to a production-ready VM. Skip Packer and ISO installs for stan
    `qm set 100 --scsi0 local-lvm:vm-100-disk-0,discard=on,iothread=1,ssd=1 --boot order=scsi0`
 4. Add cloud-init drive and configure:
    `qm set 100 --ide2 local-lvm:cloudinit`
+   `qm set 100 --serial0 socket --vga serial0`
    `qm set 100 --ciuser admin --sshkeys ~/.ssh/id_ed25519.pub --ipconfig0 ip=10.0.0.100/24,gw=10.0.0.1`
-5. Start: `qm start 100`
-6. Verify: `qm agent 100 ping` (may take 1-2 min on first boot while cloud-init runs)
+5. On storage with snippets enabled, save the following as `guest-agent.yaml`. Attach it as
+   cloud-init vendor data with `qm set 100 --cicustom "vendor=local:snippets/guest-agent.yaml"`,
+   using the actual snippet storage ID. This preserves the generated user and network config.
+
+   ```yaml
+   #cloud-config
+   packages:
+     - qemu-guest-agent
+   runcmd:
+     - [systemctl, start, qemu-guest-agent]
+   ```
+
+6. Start: `qm start 100`
+7. Wait for `cloud-init status --wait` in the guest, then verify from the host with
+   `qm agent 100 ping`.
 
 To make a reusable template from this booted VM, reset per-instance state in the guest first:
 `sudo cloud-init clean --logs --machine-id && sudo rm -f /etc/ssh/ssh_host_* && sudo poweroff`
@@ -327,27 +341,8 @@ but non-trivial for large estates.
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** VIRTUALIZATION
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/virtualization/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **terraform** - owns HCL patterns, module design, state management. This skill owns
-  Proxmox-specific provider patterns (bpg/proxmox lifecycle rules, cloud-init interface,
-  disk resize workarounds). Use terraform for general IaC; this skill for Proxmox-specific
-  Terraform.
-- **kubernetes** - for container orchestration running on top of VMs. This skill provisions
-  the VM infrastructure; kubernetes manages what runs inside the cluster.
-- **networking** - for network config not specific to hypervisors (DNS, VPNs, reverse
-  proxies, nftables). This skill covers VM networking (bridges, VLANs, virtio-net).
-- **ansible** - for day-2 configuration of VMs after provisioning. This skill creates the
-  VM; ansible configures what runs on it.
-- **docker** - for container image optimization. This skill manages VMs that may host
-  Docker/container workloads.
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+repo content; answer questions, teach, and create new content without it. Bucket: `audits`.
 
 ---
 

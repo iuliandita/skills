@@ -378,9 +378,10 @@ in any recovery build:
    extents. It cannot simply proceed, because the key it built is wrong: with `SKINNY_METADATA`
    the item is keyed `(start, METADATA_ITEM_KEY, info_level)`, not `(start, EXTENT_ITEM_KEY, nr)`.
 
-Also: `btrfs check --repair` prompts
-`repair mode will force to clear out log tree, are you sure? [y/N]` and blocks forever with no
-stdin. Pipe `yes` into it or it will look like a hang.
+`btrfs check --repair` can pause for confirmation. Before starting it, verify that the
+target is the unmounted dm-snapshot overlay and independently confirm origin write
+protection as described in Section 9. Keep the prompt interactive and confirm only after
+checking the target and requested operation.
 
 ## 13. Setting Synology subvolume flags from userspace
 

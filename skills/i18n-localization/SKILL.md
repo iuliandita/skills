@@ -37,9 +37,10 @@ in that file). Do not restate version numbers here.
 ## When NOT to use
 
 - Translating standalone documents, README files, or prose - just ask the LLM directly
-- Reviewing code quality or style issues - use **code-review** or **code-simplification**
-- Building AI/LLM features that produce multilingual output at runtime - use **llm-app-development**
-- Setting up backend API endpoints for locale handling - use **backend-api**
+- Reviewing code quality or style issues - use **code-review** or **code-simplification**; systematic hardcoded-string audits stay here
+- Layout, RTL mirroring, and visual polish - use **ui-build**
+- Building AI/LLM features that produce multilingual output at runtime - use **llm-app-development**; the locale context passed to the model stays here
+- Setting up backend API endpoints for locale resolution and content negotiation - use **backend-api**
 - Writing tests for i18n behavior - use **testing** (though this skill includes validation)
 
 ---
@@ -391,26 +392,9 @@ Once i18n is set up, the workflow for new features is:
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** I18N-LOCALIZATION
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **audit, review, or improve** existing i18n (hardcoded-string audit, catalog completeness check, translation quality review), apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/i18n-localization/<YYYY-MM-DD>-<slug>.md`. When invoked to **set up i18n from scratch, generate translations for new keys, or answer a question**, respond freely without the contract.
-- **Deliverable path:** `docs/local/audits/i18n-localization/<YYYY-MM-DD>-<slug>.md`
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **ui-build** - owns layout, RTL mirroring, and visual polish; this skill owns the
-  translation catalog and locale plumbing behind it.
-- **testing** - write tests for i18n behavior (locale switching, fallbacks, formatting).
-  This skill guides what to build; testing guides how to verify it.
-- **code-review** - catches hardcoded strings during review. This skill catches them
-  systematically via audit.
-- **backend-api** - if the API serves user-facing text, locale resolution and content
-  negotiation belong in the API layer. This skill handles the broader i18n setup.
-- **llm-app-development** - when AI-generated text needs to respond in the user's language at runtime,
-  the AI locale context is an i18n concern. The response quality is an llm-app-development concern.
+Follow `references/output-contract.md` when asked to audit, review, or improve existing i18n
+(hardcoded strings, catalog completeness, translation quality); set up i18n, translate new keys,
+and answer questions without it. Bucket: `audits`.
 
 ## Rules
 

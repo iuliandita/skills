@@ -170,8 +170,15 @@ If this returns nothing useful AND no language manifest matched, follow the "No 
 bun test && echo "ok"
 
 # RIGHT - capture output, verify tests actually ran
-bun test 2>&1 | tee /tmp/test-output.log
-grep -E "(passed|failed|skipped|tests)" /tmp/test-output.log
+(
+  LOG_DIR=$(mktemp -d) || exit 1
+  trap 'rm -r "$LOG_DIR"' EXIT
+  trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 141' PIPE; trap 'exit 143' TERM
+  rc=0; bun test >"$LOG_DIR/test.log" 2>&1 || rc=$?
+  cat "$LOG_DIR/test.log"
+  grep -E "(passed|failed|skipped|tests)" "$LOG_DIR/test.log" || echo "no test summary found"
+  exit "$rc"
+)
 ```
 
 Common traps:
@@ -427,9 +434,9 @@ No push, no PR. Default to format-patch; use a bundle when the reviewer needs th
 
 ```bash
 # Option A: format-patch - email-friendly, works with `git am` to apply
-mkdir -p /tmp/dev-cycle-patches
-git format-patch "$BASE_BRANCH..HEAD" -o "/tmp/dev-cycle-patches/$BRANCH_NAME"
-echo "Patches in /tmp/dev-cycle-patches/$BRANCH_NAME - share via email/chat. Reviewer applies with: git am <files>"
+PATCH_DIR=$(mktemp -d) || exit 1
+git format-patch "$BASE_BRANCH..HEAD" -o "$PATCH_DIR"
+echo "Patches in $PATCH_DIR - share via email/chat. Reviewer applies with: git am <files>"
 
 # Option B: bundle - portable single-file format, preserves history
 # mktemp -d gives a private directory; the slash in a name like feat/x cannot be in a file name.
@@ -437,6 +444,8 @@ BUNDLE="$(mktemp -d)/${BRANCH_NAME//\//-}.bundle"
 git bundle create "$BUNDLE" "$BASE_BRANCH..HEAD"
 echo "Bundle: $BUNDLE - share with reviewer. They apply with: git pull /path/to/bundle $BRANCH_NAME"
 ```
+
+Remove the patch or bundle directory once the reviewer has the files.
 
 CI and merge are entirely manual. Skip B6 (no CI to watch unless locally configured). Merge happens via Step B7 bare-git path.
 
@@ -922,15 +931,20 @@ If the watch exits non-zero, the release workflow failed. The tag is already pus
 If the release breaks production after merge:
 
 1. **Don't panic-delete the tag.** Deleted tags leave artifacts orphaned.
-2. **Revert the merge commit**:
+2. **Open a rollback PR/MR.** Identify the affected release branch and its remote.
+   From a clean checkout, branch from the freshly fetched release branch:
+
    ```bash
-   # Inspect parents: use -m only for an actual merge and select its intended mainline.
+   git fetch "$REMOTE"
+   git switch -c "$ROLLBACK_BRANCH" "$REMOTE/$BASE_BRANCH"
    git show --no-patch --format='%P' "$MERGE_SHA"
-   # Squash/single-parent result: git revert "$MERGE_SHA"
-   # Merge result, first parent confirmed as release base: git revert -m 1 "$MERGE_SHA"
-   git push origin "$BASE_BRANCH"
    ```
-3. **Cut a new patch release** with the revert, don't try to replace the broken tag.
+
+   For a single-parent commit, run `git revert "$MERGE_SHA"`. For a merge commit,
+   confirm the intended mainline parent before using `git revert -m <parent-number> "$MERGE_SHA"`.
+   After the revert and its checks succeed, push with `git push -u "$REMOTE" "$ROLLBACK_BRANCH"`
+   and open the PR/MR into the affected release branch. Follow its review and merge gates.
+3. **Cut a new patch release** after the rollback PR/MR merges.
 4. **File a post-mortem item** (roadmap skill) about what CI missed.
 
 Never force-push to the base branch. Never delete a published tag.

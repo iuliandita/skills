@@ -13,34 +13,25 @@ metadata:
 
 # Kubernetes & Helm: Production Infrastructure
 
-Create, review, and architect Kubernetes infrastructure - from raw manifests to Helm charts to multi-cluster strategy. The goal is production-ready, security-hardened, cost-aware infrastructure that a team can maintain.
+Design and review secure, cost-aware Kubernetes deployments, from a single workload to a production multi-cluster platform.
 
 **Target versions**: see `references/versions.md` (verified per the receipt date
 in that file). Do not restate version numbers here.
-This skill covers four domains depending on context:
-- **Manifests** - raw YAML for Deployments, Services, Gateway API routes, ConfigMaps, Secrets, PVCs
-- **Helm** - Helm 4 chart scaffolding, OCI registries, templating, multi-environment values
-- **Architecture** - cluster topology, GitOps, security layers, observability, cost, DR
-- **Compliance** - PCI-DSS 4.0 controls, CDE isolation, audit logging, supply chain
 
 ## When to use
 
-- Creating or reviewing Kubernetes manifests (Deployment, Service, StatefulSet, Job, HTTPRoute, etc.)
-- Scaffolding new Helm charts or improving existing ones
-- Designing cluster topology, GitOps strategy, or multi-tenancy
-- Implementing security contexts, network policies, RBAC, admission control
-- Setting up multi-environment deployments (dev/staging/prod)
-- Reviewing infrastructure for production or compliance readiness
-- Planning observability, cost optimization, or disaster recovery
-- PCI-DSS 4.0 compliance for fintech/payment K8s workloads
+- Write or review manifests, Kustomize overlays, and Helm 4 charts, including OCI registries and multi-environment values.
+- Design cluster topology, multi-tenancy, GitOps, security, observability, cost controls, and disaster recovery.
+- Review production readiness and PCI-DSS 4.0 controls for payment workloads, including CDE isolation, audit logging, and supply chain.
 
 ## When NOT to use
 
-- Configuring CI/CD pipelines (use **ci-cd**)
-- Docker/container image optimization (use **docker**)
+- CI/CD pipeline design around manifest or chart deployment (use **ci-cd**)
+- Dockerfiles, Compose, or container image optimization (use **docker**)
 - Security audits of application code (use **security-audit**)
 - Provisioning the cluster itself via IaC (use **terraform**)
-- Database engine configuration running on K8s (use **databases**)
+- Database engine configuration (use **databases**); StatefulSet, operator, and PVC design stays here
+- Ansible deployment via `kubernetes.core` (use **ansible**); manifest and chart design stays here
 - Broad read-only cluster health checks, status reports, and post-maintenance diagnostics (use **kubernetes-health**)
 - Instrumentation, collection pipelines, alerts, and SLO design (use **observability**) - this skill owns Kubernetes object configuration
 
@@ -50,28 +41,27 @@ This skill runs inside an AI agent. AI tools consistently produce the same K8s s
 
 - [ ] Security context present on every pod AND every container (not just one level)
 - [ ] `runAsNonRoot: true`, `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, `drop: ["ALL"]`
+- [ ] Each image's entrypoint and startup tested under that security context, or incompatibility flagged
 - [ ] Resource `requests` AND `limits` set (AI almost never includes these unprompted)
 - [ ] Image tag is pinned (not `:latest`, not omitted). Prefer SHA256 digest for production.
-- [ ] No hardcoded secrets in env vars, ConfigMaps, or Helm values
-- [ ] Namespace specified explicitly (not relying on context default)
-- [ ] NetworkPolicy included or mentioned (AI almost never generates these alongside deployments)
+- [ ] No plaintext secrets in Git, manifest env vars, ConfigMaps, or Helm values
+- [ ] Namespace specified explicitly on every namespaced resource; avoid the default namespace
+- [ ] NetworkPolicy included or mentioned
 - [ ] No `privileged: true` or `hostNetwork: true` unless explicitly requested and justified
-- [ ] `seccompProfile: { type: RuntimeDefault }` present (often forgotten)
-- [ ] Using Gateway API `HTTPRoute` for new external access, not legacy Ingress
+- [ ] `seccompProfile: { type: RuntimeDefault }` present
+- [ ] New clusters and new external routes use Gateway API `HTTPRoute`; do not deploy new Ingress resources
 - [ ] Readiness probes gate containers required to serve Pod traffic; auxiliary sidecars need them only if their readiness must gate traffic. Add meaningful startup/liveness probes for the workload.
 - [ ] Kube context verified before any kubectl/helm/argocd command
-- [ ] No auto-sync to production without approval gate
 - [ ] **API versions checked**: manifests, Helm templates, and Gateway resources match the target cluster version
 - [ ] **Cluster context shown**: namespace, context, and kubeconfig identity are printed before mutating commands
-- [ ] **kube-proxy mode checked on 1.35+ clusters**: IPVS mode is deprecated in 1.35, disabled by default from 1.40 (re-enable with the `KubeProxyIPVS` feature gate) and removed in 1.43; recommend nftables mode for new clusters and flag IPVS in reviews
+- [ ] **kube-proxy mode checked on 1.35+ clusters** (see Networking); flag IPVS in reviews
 - [ ] Cross-cutting agent hygiene applied - see `references/agent-hygiene.md`
 
-Run generated manifests through `kube-score score <manifest>` and `checkov` (Step 4) when available;
-use `kube-linter` instead of `kube-score` if the repository already standardizes on it.
+In Step 4, use `kube-linter` instead of `kube-score` if the repository already standardizes on it.
 
 ## Performance and Operating Practices
 
-- Set requests and limits from measured workload behavior; missing requests damage scheduling and autoscaling.
+- Size requests and limits from measured workload behavior.
 - Use server-side dry-run and diff before apply; avoid repeated full-cluster renders during tight loops.
 - Scope watches, logs, and `kubectl get` calls by namespace/labels in large clusters.
 - Prefer declarative GitOps or reviewed manifests over live imperative changes for production.
@@ -84,39 +74,15 @@ Trace external secret ownership through workload identity, namespace/RBAC access
 
 ## Workflow
 
-Copy this checklist and track progress:
-- [ ] Step 1: Domain identified
-- [ ] Step 2: Requirements gathered
-- [ ] Step 3: Manifests, chart, or design built
-- [ ] Step 4: Validation clean (if dry-run, lint, or scoring fails, fix and return to Step 3)
-- [ ] Step 5: GitOps owner checked before any live change
-- [ ] Production checklist and AI Self-Check passed
+Track progress through these steps. If dry-run, lint, or scoring fails, fix it and return to Step 3. Check GitOps ownership before any live change.
 
 ### Step 1: Determine the domain
 
-Based on the request:
-- **"Create a deployment/service/manifest"** -> Manifests
-- **"Create a Helm chart" / "package for deployment"** -> Helm
-- **"Design the cluster" / "how should we structure"** -> Architecture
-- **"Make this PCI compliant" / "fintech"** -> Compliance
-- **"Review this manifest/chart"** -> Apply production checklist + critical rules + AI self-check
-
-Most real tasks blend domains. Work bottom-up: get the manifests right, then template them, then plan the deployment.
+Choose Manifests, Helm/Kustomize, Architecture, or Compliance. For mixed tasks, design manifests before templating and planning deployment. Apply the production checklist, Rules, and AI Self-Check in reviews.
 
 ### Step 2: Gather requirements
 
-Before writing YAML, determine:
-- **Workload type**: stateless (Deployment) vs stateful (StatefulSet) vs batch (Job/CronJob)
-- **Container image** and pinned tag or SHA256 digest
-- **Ports** exposed (container port, service port, protocol)
-- **Config**: env vars, config files, secrets
-- **Storage**: ephemeral (emptyDir) vs persistent (PVC) with access mode and size
-- **Resources**: CPU/memory requests and limits
-- **Health**: startup, liveness, and readiness probe endpoints
-- **Access**: internal-only (ClusterIP) vs external (Gateway API HTTPRoute / LoadBalancer)
-- **Scale**: replicas, HPA thresholds, pod disruption budget
-- **Compliance**: PCI-DSS scope? CDE workload? Regulated environment?
-- **Sidecars**: logging, security, or proxy sidecars? Use native sidecars (GA in 1.33)
+Identify workload type (Deployment, StatefulSet, Job or CronJob), image, container and Service ports and protocol, config and secret delivery, and ephemeral or persistent storage (including PVC access mode and size). Confirm CPU and memory, probe endpoints, internal or external access, replicas, HPA thresholds, disruption budget, PCI-DSS/CDE scope and other regulatory requirements, and logging, security, or proxy sidecars.
 
 ### Step 3: Build
 
@@ -160,32 +126,30 @@ Read `references/manifest-templates.md` for complete, copy-pasteable YAML templa
 
 ### Key patterns
 
-**Labels**: use the `app.kubernetes.io/*` standard labels on every resource:
-- `app.kubernetes.io/name` - app name
-- `app.kubernetes.io/version` - version string
-- `app.kubernetes.io/component` - role (frontend, backend, database)
-- `app.kubernetes.io/part-of` - parent system
+Use the standard `app.kubernetes.io/` labels `name`, `version`, `component`, and `part-of` on every resource.
 
-**External access** (new clusters must use Gateway API, not legacy Ingress):
-- **Gateway API** `HTTPRoute` (GA v1.5): role-oriented, expressive routing, no annotation hell. Ingress-NGINX retired March 2026; migrate to a maintained controller. Later [CVE-2026-4342](https://github.com/kubernetes/kubernetes/issues/137893) permits configuration injection and controller code execution; affected branch versions are before 1.13.9 / 1.14.5 / 1.15.1 respectively. Those fixes do not restore ongoing support.
-- **ClusterIP** (default): internal-only
-- **LoadBalancer**: cloud LB without HTTP routing
-- **Headless** (`clusterIP: None`): StatefulSet pod discovery
+**Named ports**: a container port name is an IANA service name of up to 15 characters.
+A Service port's `name` is a DNS label of up to 63 characters. A string `targetPort`
+references the container port and follows its 15-character limit.
+
+**Service routing**: Gateway API `HTTPRoute` (GA v1.5) provides role-oriented routing. Ingress-NGINX retired March 2026; migrate to a maintained controller. [CVE-2026-4342](https://github.com/kubernetes/kubernetes/issues/137893) permits configuration injection and controller code execution before 1.13.9 / 1.14.5 / 1.15.1 on the respective branches. Those fixes do not restore ongoing support. Use `ClusterIP` (default) for internal access, `LoadBalancer` for a cloud LB without HTTP routing, or `clusterIP: None` for StatefulSet pod discovery.
 
 **Security context** (non-negotiable on every pod - both pod-level AND container-level). See the Deployment template in `manifest-templates.md` for the full YAML. Key fields: `runAsNonRoot`, `readOnlyRootFilesystem`, `allowPrivilegeEscalation: false`, `drop: ["ALL"]`, `seccompProfile: RuntimeDefault`.
+Check each image's entrypoint and startup under these settings before rollout. Keep
+[Restricted Pod Security](https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted):
+drop `ALL` capabilities and add back only `NET_BIND_SERVICE` when needed. Flag images that
+require root or capabilities such as `CHOWN`, `SETUID`, or `SETGID`. Use a compatible image or
+adjust its startup to run unprivileged.
 
-**Probe types** (select meaningful checks for the workload; auxiliary sidecars need readiness only when they must gate Pod traffic):
-- `startupProbe`: gates the other probes until the app is ready (high `failureThreshold`, moderate `periodSeconds`)
-- `livenessProbe`: restarts unhealthy pods (conservative - don't restart on slow responses)
-- `readinessProbe`: removes from service endpoints (aggressive - pull traffic fast on failure)
+**Probe tuning**: Use a high startup `failureThreshold` and moderate `periodSeconds` to gate other probes. Tune liveness to avoid restarting slow containers and readiness to pull traffic promptly on failure.
 
 **Pod distribution**: prefer `topologySpreadConstraints` over pod anti-affinity for zone-level distribution (anti-affinity is O(n^2) at scale). Combine both: `topologySpreadConstraints` for zones + soft anti-affinity for node-level separation within zones.
 
-**Native sidecars** (GA in K8s 1.33): init containers with `restartPolicy: Always`. Start before main containers, stay running alongside them, terminate after main containers exit. Replaces all sidecar lifecycle hacks (preStop hooks, shareProcessNamespace kill scripts).
+**Native sidecars** (GA in K8s 1.33): use init containers with `restartPolicy: Always`. They start before main containers, run alongside them, and terminate after them, replacing lifecycle workarounds such as preStop hooks and shareProcessNamespace kill scripts.
 
 **In-place pod resize** (GA in K8s 1.35): CPU and memory can be updated on running pods without restart. VPA can now resize without disruption using `InPlaceOrRecreate` mode.
 
-**Config/secrets**: ConfigMap for non-sensitive data. For secrets, use External Secrets Operator syncing from a vault/cloud KMS, or Sealed Secrets for encrypted-in-git workflows (see `references/sealed-secrets.md`). Never commit plaintext secrets anywhere.
+**Config/secrets**: Use ConfigMaps for non-sensitive data. See Security for secret delivery options.
 
 ## Helm Charts
 
@@ -197,45 +161,34 @@ Read `references/helm-and-kustomize.md` for the overlay pattern, components, and
 
 ## Architecture
 
-Read `references/architecture.md` for the full architecture decision framework. Key patterns:
+Read `references/architecture.md` for the architecture decision framework.
 
 ### Cluster topology
 
-**Single cluster** when: < 50 services, single team, single region, non-critical workloads.
-
-**Multi-cluster** when: multi-region HA, team isolation, blast radius reduction, compliance boundaries (PCI CDE).
+Favor a single cluster for fewer than 50 services when workloads are non-critical and share one team and region. Consider multiple clusters for multi-region HA, team isolation, blast radius reduction, or PCI CDE boundaries.
 
 ### GitOps
 
-**ArgoCD** when: UI matters, app-of-apps, multi-cluster from single control plane, RBAC on deployments.
-
-**Flux** when: Git-native preferred, lighter footprint, full Helm lifecycle (install/upgrade/test/rollback/uninstall), Kustomize post-rendering.
-
-Promotion: dev -> staging -> prod via PR-based promotion. No auto-sync to prod.
+Choose ArgoCD for its UI, app-of-apps, centralized multi-cluster management, and deployment RBAC. Choose Flux for lighter Git-native workflows, the full Helm lifecycle, and Kustomize post-rendering. Promote dev through staging to prod via PRs. No auto-sync to prod; require manual approval or PR-based promotion.
 
 ### Networking
 
-**Gateway API** (GA v1.5) is the standard for new clusters (see Rule 10).
+**CNI**: Cilium for greenfield eBPF, Hubble, L3-L7 policy, or sidecar-free mesh; Calico for brownfield, multi-OS, or Windows.
 
-**CNI**: Cilium (eBPF, greenfield) or Calico (brownfield/multi-OS/Windows). Cilium includes Hubble observability, L3-L7 policy, and optional sidecar-free service mesh.
+**kube-proxy**: Recommend nftables for new clusters. IPVS is deprecated in 1.35, disabled by default from 1.40 (re-enable with the `KubeProxyIPVS` feature gate), and removed in 1.43 (https://kubernetes.io/docs/reference/networking/virtual-ips/).
 
-**kube-proxy**: nftables mode is the future. IPVS deprecated in 1.35, disabled by default from 1.40 (re-enable with the `KubeProxyIPVS` feature gate) and removed in 1.43 (https://kubernetes.io/docs/reference/networking/virtual-ips/).
-
-**Service mesh** (add only when needed):
-- **Istio ambient** (GA in 1.24): sidecarless L4 mTLS via ztunnel, optional L7 via waypoint proxies.
-- **Cilium**: mTLS via WireGuard/IPsec, no mesh abstraction. Simpler but less L7 control.
-- **Linkerd**: stable builds now vendor-only (Buoyant). Source is Apache 2.0 but you build your own or pay.
+**Service mesh**: Add only when needed. Istio ambient (GA in 1.24) uses ztunnel for L4 mTLS and waypoint proxies for optional L7. Cilium has WireGuard/IPsec mTLS and less L7 control without a mesh abstraction. Linkerd stable builds are vendor-only (Buoyant); self-build from Apache 2.0 source or pay.
 
 ### Security (defense in depth)
 
-8 layers for production:
+Production controls:
 1. **Cluster hardening**: CIS benchmark, API server audit logging, etcd encryption via KMS v2
 2. **Pod Security Standards**: **`enforce: restricted` is the default for all app namespaces**. Restricted only permits adding `NET_BIND_SERVICE`, so images that start as root and need `SETUID`/`SETGID`/`CHOWN` should first be reconfigured or rebuilt to run non-root. If that is impossible, isolate them in a dedicated namespace enforcing `baseline` with a documented exception (owner, reason, review date), keeping `audit`/`warn` at `restricted` there too. Set `audit: restricted` and `warn: restricted` everywhere else for visibility into what would break before enforcing.
 3. **Admission control**: ValidatingAdmissionPolicy (CEL, native since 1.30) for standard policies; Kyverno for mutation/generation; OPA Gatekeeper for cross-platform orgs
 4. **Network policies**: default-deny ingress/egress per namespace; Cilium for L7 policies
 5. **RBAC**: namespace-scoped roles, no cluster-admin for apps, OIDC auth with MFA
-6. **Supply chain**: cosign/Sigstore for image signing, SLSA Level 2-3, SBOMs. **Pin all CI actions and tools to commit SHAs** - the Trivy supply chain compromise (March 2026, CVE-2026-33634) proved mutable tags can be force-pushed with malware. Read `references/architecture.md` (CI/CD Supply Chain Hardening) for the Trivy takeaways, safe versions, and secret-rotation window.
-7. **Secrets**: External Secrets Operator + cloud KMS (primary); Vault for dynamic secrets/PKI; Sealed Secrets for encrypted-in-git without external deps (see `references/sealed-secrets.md`); SOPS for small teams
+6. **Supply chain**: sign images with cosign/Sigstore, verify at admission, generate SBOMs, and require SLSA Level 2 minimum in production (Level 3 target). Pin all CI actions and tools to commit SHAs (Trivy supply chain compromise, March 2026, CVE-2026-33634). Read `references/architecture.md` (CI/CD Supply Chain Hardening) for lessons, safe versions, and the secret-rotation window.
+7. **Secrets**: External Secrets Operator with cloud KMS as the primary choice; it can also sync from a vault. Use Vault for dynamic secrets/PKI, Sealed Secrets for encrypted-in-git without external dependencies (see `references/sealed-secrets.md`), or SOPS for small teams.
 8. **Runtime security**: Falco for detection (CNCF Graduated), Tetragon for eBPF enforcement (<1% overhead)
 
 ### Platform awareness
@@ -244,11 +197,9 @@ Version-gated platform changes (cgroup v2, containerd 2.0, AppArmor, DRA, user n
 
 ## Compliance
 
-Read `references/compliance.md` for the full PCI-DSS 4.0 requirements mapping to Kubernetes controls.
-
 ### Quick reference: PCI-DSS 4.0 on K8s
 
-The quick reference (critical K8s-specific requirements, CDE isolation, PCI MPoC) is in `references/compliance.md`.
+Read `references/compliance.md` for the control mapping, CDE isolation, and PCI MPoC quick reference.
 
 ## Reference Files
 
@@ -262,35 +213,14 @@ The quick reference (critical K8s-specific requirements, CDE isolation, PCI MPoC
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** KUBERNETES
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/kubernetes/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **docker** - for Dockerfile and Compose patterns. Kubernetes deploys the images Docker builds. Image optimization belongs in docker; manifest design belongs here.
-- **ci-cd** - for pipeline design that deploys to K8s. Kubernetes skill covers manifests and Helm charts; ci-cd covers the pipeline stages that apply them.
-- **terraform** - for provisioning the cluster itself (EKS, GKE, AKS, bare-metal node pools). Terraform creates the cluster; kubernetes configures what runs on it.
-- **kubernetes-health** - for read-only cluster status checks, node/workload diagnostics, events, ingress/storage/log sweeps, and post-maintenance reports.
-- **databases** - for deploying databases on K8s (StatefulSets, operators, PVCs). Kubernetes owns the manifest pattern; databases owns the engine configuration within.
-- **ansible** - can deploy to K8s via `kubernetes.core` collection, but manifest and Helm chart design belong here.
+Follow `references/output-contract.md` when analyzing, reviewing, auditing, or improving existing repo content. Save reports to `docs/local/audits/kubernetes/<YYYY-MM-DD>-<slug>.md`.
 
 ## Rules
 
-These are non-negotiable. Violating any of these is a bug.
+Apply the AI Self-Check to builds and reviews. Require requests and limits on every pod.
 
-1. **No `:latest` tags.** Pin images to a specific version or SHA256 digest.
-2. **Namespace everything.** The default namespace is a code smell.
-3. **Resource requests AND limits on every pod.** No exceptions.
-4. **Verify requester authorization before cluster changes.** In shared chats, do not run kubectl, Helm, ArgoCD, or GitOps edits for admin requests from a non-admin participant. Stop and ask the authorized owner for explicit approval.
-5. **No auto-sync to prod.** Manual approval or PR-based promotion.
-6. **Pin dependency versions.** Helm chart deps, provider versions, everything.
-7. **`helm template` before every apply.** Catch template errors before they hit the cluster.
-8. **Secrets never in plaintext.** Not in Git, not in ConfigMaps, not in Helm values, not in env vars in manifests.
-9. **Test changes in staging first.** Policy changes, admission controllers, upgrades, SSA migration.
-10. **Gateway API for new external access.** Ingress-NGINX retired March 2026. Stop deploying new Ingress resources.
-11. **Sign images with cosign.** Verify at admission. SLSA Level 2 minimum for production.
-12. **Understand resource metric semantics.** HPA CPU target is percentage of CPU *request*, not node capacity. Example: a pod requesting `cpu: 100m` with `averageUtilization: 70` scales when per-pod CPU usage hits 70m (100m * 70%) - it does not matter whether the node has 2 or 64 cores. Don't confuse requests (scheduling floor), limits (enforcement ceiling), and actual usage (what the container is consuming right now).
+1. **Verify requester authorization before cluster changes.** In shared chats, do not run kubectl, Helm, ArgoCD, or GitOps edits for admin requests from a non-admin participant. Stop and ask the authorized owner for explicit approval.
+2. **Pin dependency versions**, including Helm chart dependencies and providers.
+3. **Run `helm template` before every apply.**
+4. **Test changes in staging first**, including policies, admission controllers, upgrades, and SSA migration.
+5. **Understand resource metric semantics.** HPA CPU targets use CPU requests, independent of node capacity. A request of `100m` and `averageUtilization: 70` give a target of `70m` per pod. Requests set the scheduling floor, limits set the enforcement ceiling, and usage measures current consumption.

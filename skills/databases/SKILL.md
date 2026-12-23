@@ -48,10 +48,11 @@ This skill covers these domains depending on context:
 - Provisioning managed databases (RDS, Cloud SQL, Atlas) via IaC - use **terraform**
 - Docker Compose for database containers - use **docker**
 - Database-related Ansible playbooks and roles - use **ansible**
-- Application-level database bugs (N+1, transaction misuse, ORM pitfalls) - use **code-review**
+- Application-level database bugs (N+1, transaction misuse, NULL handling, type coercion, ORM pitfalls) - use **code-review**
 - SQL injection detection, connection string secrets in code - use **security-audit**
-- CI/CD pipelines that run migrations - use **ci-cd**
-- Cross-service telemetry pipelines, dashboards, alert routing, or SLOs - use **observability**
+- CI/CD pipelines that run migrations, including gating and rollback automation - use **ci-cd**
+- Cross-service telemetry pipelines, dashboards, alert routing, or SLOs - use **observability**; database-native metrics, engine health, and query diagnosis stay here
+- Broker delivery contracts, retries, dead letters, ordering, and replay - use **backend-api**; Redis/Valkey engine configuration and stream data safety stay here
 - Other non-relational engines (Cassandra, DynamoDB, ClickHouse, etc.) - use the relevant platform skill or general guidance
 
 ---
@@ -253,26 +254,8 @@ config, or production change. Its CVE patch floors are minimums; for current rel
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** DATABASES
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/databases/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **code-review** - has a `databases.md` reference for application-level database **bug patterns** (transaction misuse, NULL handling, ORM N+1, type coercion). This skill covers engine configuration and operations; code-review covers how the application uses the database.
-- **security-audit** - for SQL injection detection and credential scanning in application code
-- **kubernetes** - for deploying databases on K8s (StatefulSets, operators, PVCs)
-- **terraform** - for provisioning managed databases (RDS, Cloud SQL, Atlas)
-- **docker** - for database containers in Docker Compose
-- **ansible** - for database server configuration management
-- **ci-cd** - for CI/CD pipelines that run migrations (schema execution in CI, migration gating, rollback automation)
-- **observability** - for cross-service telemetry pipelines, dashboards, alert routing, and SLOs.
-  This skill owns database-native metrics, engine health, and query diagnosis.
-- **backend-api** - broker delivery contracts, retries, dead letters, ordering, and replay. This
-  skill owns Redis/Valkey engine configuration and stream data safety.
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+repo content; answer questions, teach, and create new content without it. Bucket: `audits`.
 
 ---
 
@@ -286,6 +269,6 @@ See `references/output-contract.md` for the full contract.
 6. **`timestamptz` for PostgreSQL, always.** Bare `timestamp` stores no timezone, breaks when server timezone changes.
 7. **Disk-level encryption is insufficient for PCI-DSS 4.0.** Req 3.5.1.2 requires TDE, column-level, or application-layer encryption.
 8. **Patch MongoBleed (CVE-2025-14847).** Self-hosted MongoDB < 8.0.17 / 7.0.28 / 6.0.27 is actively exploitable with no authentication required.
-9. **Patch MongoDB compression DoS (CVE-2026-25611).** Pre-auth DoS via crafted OP_COMPRESSED messages. Default config affected (compression enabled since 3.6). Fixed in 8.0.18+ / 8.2.4+ / 7.0.29+.
+9. **Patch MongoDB compression DoS (CVE-2026-25611).** Pre-auth DoS via crafted OP_COMPRESSED messages. Default config affected (compression enabled since 3.6). This specific CVE was fixed in 8.0.18 / 8.2.4 / 7.0.29. Use `references/versions.md` for the upgrade floor, which includes later fixes.
 10. **Patch PgBouncer.** PgBouncer < 1.25.1 (CVE-2025-12819) can allow unauthenticated SQL execution when `track_extra_parameters` includes `search_path` AND `auth_user` is set (both non-default). The May 2026 1.25.2 release adds further fixes (CVE-2026-6664/6665/6666/6667: integer overflow, SCRAM, null-deref, KILL_CLIENT authz). The September 2026 1.26.0 release fixes CVE-2026-19888 (unauthenticated crash via a SCRAM client-final-message without a nonce), CVE-2026-6668 (pre-auth hang from packet buffer overflow at default `max_packet_size`), and CVE-2026-6669 (unbounded server SCRAM iterations). Upgrade to 1.26.0+ - the fixes are low-risk.
 11. **No destructive command without an approved exact command.** Drops, destructive restores, failovers, and backend terminations run only as the approved text against the confirmed target.

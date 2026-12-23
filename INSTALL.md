@@ -288,6 +288,40 @@ Common aliases also work: `claude-code`, `openai-codex`, `github-copilot`, `kiro
 For a target or project directory outside this table, use `--tool portable --dest /path/to/skills`.
 Verify that the consuming tool discovers skills at that destination.
 
+## Keep the skill list small
+
+Install for the systems you manage, not only the one your agent runs on. A workstation that
+administers Debian servers over SSH needs `debian-ubuntu` whatever its own OS is. For example,
+for Debian servers running containers and Kubernetes:
+
+```bash
+./install.sh --tool codex debian-ubuntu networking shell-scripting ansible docker kubernetes kubernetes-health debug-triage git
+```
+
+Naming skills limits what this run installs; it does not remove skills installed earlier.
+
+Some harnesses shorten skill descriptions when the list is crowded. Codex 0.180.0 omits them
+by default, even on a short list, so it sees only names and paths. To restore them, set this in
+`~/.codex/config.toml` (optional, checked against 0.180.0):
+
+```toml
+[features]
+omit_skill_descriptions = false
+```
+
+Descriptions take prompt space in every session: with the 38 default skills, the rendered skill
+list grew from about 2.7 KB to 9.9 KB, roughly 1,800 more tokens. Codex still caps the list (2%
+of the context window by default), so a long list can be shortened anyway. Compare the
+`<skills_instructions>` block in these two renders before changing the config:
+
+```bash
+codex debug prompt-input
+codex debug prompt-input --disable omit_skill_descriptions
+```
+
+If the second one shows descriptions, set the option and confirm in a new session. Clients that
+embed Codex may not apply it.
+
 ## Detect and save a setup
 
 `--detect` lists harnesses that look installed. It is read-only, runs nothing it finds,

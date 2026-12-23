@@ -37,10 +37,12 @@ rationale for this reason.
 ## When NOT to use
 
 - Capturing feature ideas or backlog items - use **roadmap**
-- Running the full branch -> implement -> test -> PR -> merge workflow - use **dev-cycle**
+- Running the full branch -> implement -> test -> PR -> merge workflow - use **dev-cycle**; carrying
+  context between its sessions stays here
 - Choosing a skill for the current request - use the host's normal skill selection.
 - Writing durable project documentation, READMEs, or changelogs - use **update-docs**
-- Composing commit, PR, or MR text - use **git**
+- Composing commit, PR, or MR text, committing a handoff the user wants kept, or resolving branch
+  and PR pointers - use **git**
 - A heavyweight, phase-coupled pause inside a GSD planning workflow - use GSD's `pause-work`.
   This skill is the lightweight, plugin-agnostic version: one disposable doc, no phase state
 
@@ -194,10 +196,10 @@ secret store, not to recover the leaked value.
 #### Step 5: Suggest skills and next steps
 
 List the concrete next actions, and the skills the next session should invoke for its task -
-pick the smallest installed set that covers the work (e.g., an "implement
-and test a Redis denylist" next step suggests **testing** for the tests, plus whichever domain
-skill fits the implementation). This primes the fresh session to start with the right tool
-instead of rediscovering it.
+compare installed descriptions and boundaries against that task, then pick the smallest set that
+covers the work (e.g., an "implement and test a Redis denylist" next step suggests **testing** for
+the tests, plus whichever domain skill fits the implementation).
+This primes the fresh session to start with the right tool instead of rediscovering it.
 
 #### Step 6: Write the file
 
@@ -242,28 +244,9 @@ deleted; a committed one stays in the repo as a record of the PR it shipped with
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** SESSION-HANDOFF
-- **Deliverable bucket:** `deliverables`
-- **Mode:** conditional. When invoked to **author or resume a handoff** (its primary mode),
-  respond freely without the contract; the handoff doc is written to `.handoff/` in the working
-  directory, not to `docs/local/`. When invoked to **review or audit** existing handoff docs
-  (e.g., "check whether these handoffs are leaking secrets or relitigating"), apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to
-  `docs/local/deliverables/session-handoff/<YYYY-MM-DD>-<slug>.md`.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- For Suggested skills, compare installed descriptions and boundaries against the next session's task.
-- **dev-cycle** - runs the full development workflow in one session; handoff carries context
-  *between* sessions when that workflow spans more than one.
-- **roadmap** - captures what to build over time; handoff carries the live state of one piece
-  of work to the next session. Ideas there, in-flight context here.
-- **git** - use it to commit a handoff when the user wants it durable instead of disposable, or
-  to resolve branch and PR pointers when authoring one.
-- **update-docs** - writes durable project documentation; a handoff is a throwaway working doc,
-  not documentation.
+Follow `references/output-contract.md` when asked to review or audit existing handoff docs. Path:
+`docs/local/deliverables/session-handoff/<YYYY-MM-DD>-<slug>.md`. Authoring or resuming a handoff
+needs no report; the doc goes to `.handoff/` in the working directory, not under `docs/local/`.
 
 ## Rules
 

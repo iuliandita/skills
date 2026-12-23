@@ -229,25 +229,11 @@ fine-tuned on a single 80GB A100.
 
 ### Provider-hosted fine-tuning
 
-The easiest path - upload data, start training, no GPU management:
-
-```python
-from openai import OpenAI
-
-client = OpenAI()
-client.fine_tuning.jobs.create(
-    training_file="file-abc123",
-    model="gpt-4o-mini-2024-07-18",
-    method={"type": "supervised", "supervised": {"hyperparameters": {"n_epochs": 3}}},
-)
-```
-
-OpenAI restricted fine-tuning eligibility in 2026. Check
-https://developers.openai.com/api/docs/deprecations and the current model page for which models
-are still fine-tunable before running a job against this example.
-
-Fine-tuning hyperparameters belong under `method.supervised.hyperparameters`; the top-level
-`hyperparameters` argument is deprecated in favor of `method`.
+OpenAI [shut down self-serve fine-tuning on 2026-12-15](https://developers.openai.com/api/docs/deprecations#update-to-openais-self-serve-fine-tuning):
+the `/v1/fine_tuning` endpoints return HTTP 410. Existing fine-tuned models serve inference until
+their base model shuts down (2027-01-14 for `gpt-4o-mini`); list them with `GET /v1/models` and test
+a replacement first. For new work, use the LoRA path above on an open-weight model, or confirm that
+another provider still accepts jobs.
 
 ### When full fine-tuning over LoRA
 
@@ -323,7 +309,7 @@ merged_model.save_pretrained("merged-model")
 
 ### Serving fine-tuned models
 
-- **Provider-hosted**: use a provider's documented fine-tuning and inference API, such as OpenAI's fine-tuning API; verify that the selected model supports fine-tuning before creating the job
+- **Provider-hosted**: for OpenAI, only existing models, by their `ft:` ID
 - **vLLM** (default for self-hosted production): `python -m vllm.entrypoints.openai.api_server --model merged-model`
 - **Ollama**: create a Modelfile pointing to the merged weights
 - **TGI**: `docker run ghcr.io/huggingface/text-generation-inference --model-id merged-model`

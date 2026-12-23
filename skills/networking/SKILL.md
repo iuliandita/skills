@@ -36,12 +36,12 @@ in that file). Do not restate version numbers here.
 
 ## When NOT to use
 
-- OPNsense/pfSense firewall appliance management (use **opnsense-pfsense**)
+- OPNsense/pfSense firewall appliance management, including `pfctl`, CARP, or appliance hostnames (use **opnsense-pfsense**)
 - Web browsing, scraping, or headless page interaction - use the host's browsing tools
 - Kubernetes networking: NetworkPolicy, Gateway API, service mesh, CNI (use **kubernetes**)
 - Broad Kubernetes cluster health checks, node status, and post-maintenance diagnostics (use **kubernetes-health**)
-- Docker/container networking: bridge, overlay, Compose networks (use **docker**)
-- Cloud VPCs, security groups, managed load balancers (use **terraform**)
+- Docker/container networking: bridge, overlay, Compose networks, port mapping (use **docker**)
+- Cloud VPCs, security groups, managed load balancers, Route53 (use **terraform**)
 - Network config management at scale via playbooks (use **ansible**)
 - Offensive pentesting, exploitation, lateral movement (use **privilege-escalation** (opt-in; if installed))
 - Application-level security review, SSRF, header injection (use **security-audit**)
@@ -289,8 +289,15 @@ NAT traversal, and overlay network comparison.
 
 iptables is legacy. nftables is the default on Debian 11+, RHEL 9+, Arch, and most modern distros.
 
+Use this example only when the file owns `table inet filter`. Apply over SSH with the timed
+rollback in Step 3.
+
 ```
 # Minimal nftables ruleset - stateful firewall with SSH
+# Replace only this table in one nft -f transaction.
+table inet filter
+delete table inet filter
+
 table inet filter {
   chain input {
     type filter hook input priority 0; policy drop;
@@ -344,34 +351,8 @@ Network configuration touches several PCI-DSS requirements:
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** NETWORKING
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/networking/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **opnsense-pfsense** - manages BSD-based firewall appliances (OPNsense, pfSense). This skill
-  handles Linux networking; opnsense-pfsense handles FreeBSD appliance firewalls. If the user
-  mentions pfctl, CARP, or OPNsense/pfSense hostnames, route to opnsense-pfsense.
-- **kubernetes** - owns K8s networking (NetworkPolicy, Gateway API, service mesh, CNI). This
-  skill covers general DNS and proxy config; K8s-specific networking goes to kubernetes.
-- **kubernetes-health** - owns read-only Kubernetes cluster diagnostics. If the request is
-  "is the cluster healthy?" rather than "configure DNS/proxy/routing", route there.
-- **docker** - owns container networking (bridge, Compose networks, port mapping). This skill
-  covers host-level Linux networking.
-- **terraform** - owns cloud infrastructure (VPCs, security groups, cloud LBs, Route53). This
-  skill covers bare-metal/VM networking.
-- **ansible** - manages config at scale via playbooks. This skill provides the networking
-  knowledge; ansible handles the automation wrapper.
-- **privilege-escalation** (opt-in; if installed) - offensive network testing, exploitation, lateral movement. This skill covers
-  defensive configuration and hardening.
-- **security-audit** - application-level security review (SSRF, header injection). This skill
-  covers network-layer security (firewalls, TLS, segmentation).
-- Web content retrieval uses the host's browsing tools; this skill configures network infrastructure.
-- **ci-cd** - pipeline design for automated network config management. This skill provides the networking knowledge; ci-cd handles pipeline orchestration around it.
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+repo content; answer questions, teach, and create new content without it. Bucket: `audits`.
 
 ## Rules
 
