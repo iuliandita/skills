@@ -13,50 +13,43 @@ metadata:
 
 # Docker & Containers: Production Infrastructure
 
-Write, review, and architect Dockerfiles, Compose stacks, and container workflows - from single-service dev setups to multi-arch production pipelines with image signing and compliance gates. The goal is minimal, secure, reproducible images that a team can maintain and a QSA can audit.
+Build maintainable, reproducible container images and Compose stacks, from local development to production deployments a QSA can audit.
 
 **Target versions**: see `references/versions.md` (verified per the receipt date
 in that file). Do not restate version numbers here.
 
-This skill covers Dockerfiles, Compose, container hardening, supply chain, registry/CI
-patterns, and runtime migration across Docker, Podman, Buildah, Skopeo, and containerd.
-
 ## When to use
 
-- Writing or reviewing Dockerfiles (single or multi-stage)
-- Setting up Docker Compose stacks (dev, staging, production)
-- Optimizing image size, build speed, or layer caching
-- Hardening containers for production or compliance
-- Setting up image signing, SBOM generation, or vulnerability scanning
-- Containerizing AI/ML workloads (Model Runner, GPU passthrough, model serving)
-- Migrating from Docker to Podman or building with Buildah
-- Reviewing container security posture for PCI-DSS 4.0 or SOC 2
-- Troubleshooting container networking, volume, or build issues
-- Using `docker init` to scaffold a new project
+- Build or review Dockerfiles, Compose stacks, multi-arch builds, and image supply chains.
+- Diagnose build, cache, networking, or volume problems.
+- Harden containers for production, PCI-DSS 4.0, or SOC 2.
+- Containerize model serving and GPU workloads, or work with Podman, Buildah, Skopeo, or containerd.
 
 ## When NOT to use
 
-- Kubernetes manifests, Helm charts, cluster architecture (use **kubernetes**)
-- CI/CD pipeline design (use **ci-cd**)
-- Security audits of application code (use **security-audit**)
+- Kubernetes manifests, Helm charts, or cluster architecture (use **kubernetes**)
+- Pipeline design around image builds, pushes, and deployment (use **ci-cd**)
+- Application security audits or broader security audits covering images and supply chains (use **security-audit**)
 - Infrastructure provisioning with Terraform (use **terraform**)
+- Container management with `community.docker` (use **ansible**); database engine tuning (use **databases**)
+- Git tags and release workflows (use **git**)
 
 ## AI Self-Check
 
-AI tools consistently produce the same Docker mistakes. **Before returning any generated Dockerfile or Compose file, verify against this list:**
+**Before returning any generated Dockerfile or Compose file, verify against this list:**
 
 - [ ] Multi-stage build used when the app has a build step (TypeScript, Go, Rust, Java, C/C++)
 - [ ] Dependencies copied and installed BEFORE source code (layer caching)
 - [ ] Final image is slim/distroless/scratch - no build tools, no package caches
-- [ ] `USER` directive present - container does NOT run as root
+- [ ] Non-root `USER` directive present; use a numeric UID in production for K8s compatibility
 - [ ] No secrets in `ENV`, `ARG`, or `COPY` - use `--mount=type=secret` or runtime injection
-- [ ] Production base image resolved to a SHA256 digest; illustrative major/minor tags in templates must be resolved before release
-- [ ] Long-running production services have a meaningful health probe in the image or orchestrator; one-shot jobs use exit status
+- [ ] Images, including bases, resolved to SHA256 digests before release for production or sensitive workloads; template tags are illustrative
+- [ ] Long-running production services have meaningful Dockerfile, Compose, or orchestrator probes; one-shot jobs use exit status and external monitoring is documented
 - [ ] `.dockerignore` exists and excludes `.git`, `node_modules`, `.env`, secrets, `__pycache__`, test fixtures, etc.
-- [ ] No `ADD` for local files (use `COPY` - `ADD` auto-extracts and fetches URLs)
+- [ ] Use `COPY` for ordinary local files; reserve `ADD` for deliberate `.tar.gz` extraction (`ADD` can also fetch URLs)
 - [ ] Compose: no `version:` field (obsolete, ignored, and emits a deprecation warning in current Compose - omit it)
-- [ ] Compose: `depends_on` uses `condition: service_healthy`, not bare ordering
-- [ ] Compose: resource limits set on production services
+- [ ] Compose: health-gated dependencies (see Compose exception below)
+- [ ] CPU and memory limits set on production containers
 - [ ] Package caches cleaned in same layer: `--no-cache` (apk), `rm -rf /var/lib/apt/lists/*` (apt). For pip: use `--mount=type=cache` OR `--no-cache-dir`, not both.
 - [ ] CMD uses exec form (JSON array), not shell form: `CMD ["node", "app.js"]` not `CMD node app.js`
 - [ ] **HEALTHCHECK uses available tools**: probe command uses a binary present in the final image (wget in Alpine, curl in Debian, none in scratch/distroless - use the app's own health endpoint)
@@ -66,46 +59,25 @@ AI tools consistently produce the same Docker mistakes. **Before returning any g
 
 ## Performance
 
-- Order Dockerfile layers from stable to volatile and use cache mounts for package-manager caches where BuildKit is available.
-- Keep build contexts small with `.dockerignore`; accidental monorepo contexts dominate build time.
-- Use multi-stage builds and slim runtime images, but measure startup and debug needs before stripping tools aggressively.
+- Order layers from stable to volatile and use BuildKit cache mounts for package-manager caches where available.
+- Keep build contexts small, especially in monorepos. Measure startup and debugging needs before stripping runtime tools.
 
 ## Best Practices
 
-- Pin base image digests for sensitive workloads and track rebuild cadence for security updates.
-- Run as non-root and drop capabilities unless the workload genuinely needs them.
+- Track rebuild cadence for security updates.
 - Preview prune and volume-removal commands; persistent data must never be collateral cleanup.
 
 ## Workflow
 
-Copy this checklist and track progress:
-- [ ] Step 1: Domain identified
-- [ ] Step 2: Context gathered (runtime, environment, base image, secrets, compliance)
-- [ ] Step 3: Dockerfile, Compose, or config built
-- [ ] Step 4: Validation clean (on any failure, fix and return to Step 3)
-- [ ] Production Checklist and AI Self-Check passed
+Track progress through these steps.
 
 ### Step 1: Determine the domain
 
-Based on the request:
-- **"Write a Dockerfile" / "containerize this app"** -> Dockerfile
-- **"Set up docker compose" / "multi-service stack"** -> Compose
-- **"Harden this" / "make PCI compliant" / "scan for vulnerabilities"** -> Security
-- **"Sign images" / "generate SBOM" / "CI pipeline"** -> Registry & CI
-- **"Use Podman" / "rootless containers" / "daemonless builds"** -> Runtimes
-- **"Review this Dockerfile/compose"** -> Apply production checklist + AI self-check
+Choose Dockerfile, Compose, Security, Registry & CI, or alternative runtimes (Podman, rootless, daemonless). Apply the Production Checklist and AI Self-Check in reviews.
 
 ### Step 2: Gather context
 
-Before writing anything, determine:
-- **Application type**: language, framework, build system
-- **Runtime**: Bun, Node.js, Python, Go, Rust, Java - determines base image and build pattern
-- **Environment**: dev (hot reload, debug) vs production (minimal, hardened)
-- **Base image**: Alpine (small, musl) vs Debian-slim (glibc compat) vs distroless (no shell) vs Chainguard (zero-CVE) vs scratch (static binaries)
-- **Secrets**: how are they injected? (env vars, mounted files, Docker secrets, vault)
-- **Compliance**: PCI CDE? Regulated? What scanning/signing is required?
-- **Target registry**: Docker Hub, GHCR, private registry, OCI-compliant?
-- **AI/ML**: GPU workload? Model serving? Docker Model Runner?
+Identify language, framework, build system, runtime, dev and production needs, and base image. Check secret delivery (environment, files, Docker secrets, or vault), PCI CDE or other compliance scope, scanning and signing requirements, registry and OCI support, and GPU or Model Runner needs.
 
 ### Step 3: Build
 
@@ -128,7 +100,7 @@ docker compose --dry-run up           # dry-run startup (Compose v5)
 
 # Security (Trivy default; Grype or Docker Scout if the repo already uses them)
 if command -v trivy >/dev/null; then
-  trivy image --severity HIGH,CRITICAL --exit-code 1 <image>   # use v0.76.2, minimum v0.72.0
+  trivy image --severity HIGH,CRITICAL --exit-code 1 <image>   # see the Trivy versions below
 else
   echo "trivy not installed: image scan NOT run; report it as unverified"
 fi
@@ -142,68 +114,24 @@ Read `references/dockerfile-patterns.md` for complete, production-ready Dockerfi
 
 ### Base image selection
 
-- Need a shell or package manager: use slim Debian or Ubuntu bases.
+- Need a shell or package manager: use slim Debian or Ubuntu bases (glibc), or Alpine if musl is compatible.
 - Need the smallest static runtime: use distroless or `scratch`.
 - Need a hardened minimal userspace: use Chainguard or another verified Wolfi-style base.
 - Keep builders and runtimes separate; `golang`, `rust`, and other heavy toolchain images stay in build stages only.
 
-See `references/dockerfile-patterns.md` for the actual language-by-language base recommendations and templates.
-
 ### Key patterns
 
-**Multi-stage builds** - the non-negotiable pattern for any compiled or transpiled language:
-
-```dockerfile
-# syntax=docker/dockerfile:1
-FROM node:22-slim AS build
-WORKDIR /app
-COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm \
-    npm ci
-COPY . .
-RUN npm run build && npm prune --omit=dev
-
-FROM gcr.io/distroless/nodejs22-debian13
-WORKDIR /app
-COPY --from=build --chown=1001:1001 /app/dist ./dist
-COPY --from=build --chown=1001:1001 /app/node_modules ./node_modules
-USER 1001
-EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD ["/nodejs/bin/node", "-e", "fetch('http://localhost:3000/health').then(r=>r.ok||process.exit(1)).catch(()=>process.exit(1))"]
-CMD ["dist/index.js"]
-```
-
-**BuildKit features** (require `# syntax=docker/dockerfile:1` or `DOCKER_BUILDKIT=1`):
-
-- **Cache mounts**: `RUN --mount=type=cache,target=/root/.npm npm ci` - persists package cache across builds
-- **Secret mounts**: `RUN --mount=type=secret,id=npmrc,target=/root/.npmrc npm ci` - secrets never baked into layers
-- **Heredocs**: multi-line scripts without backslash hell
-
-```dockerfile
-RUN <<EOF
-set -e
-apt-get update
-apt-get install -y --no-install-recommends ca-certificates
-rm -rf /var/lib/apt/lists/*
-EOF
-```
-
-- **`--check` flag**: `docker build --check .` validates Dockerfile without building (dry-run lint)
-- **SLSA provenance**: `docker build --provenance=true --sbom=true .` attaches attestations
+Use `# syntax=docker/dockerfile:1` or enable BuildKit with `DOCKER_BUILDKIT=1`. See `references/dockerfile-patterns.md` for the multi-stage Node.js 22 example with a distroless Debian 13 runtime and for cache mounts, secret mounts, heredocs, and SLSA/SBOM attestations.
 
 **`docker init`**: scaffolds Dockerfile + compose.yaml + .dockerignore. Good starting point, always review.
 
 ### What NOT to write
 
-- `COPY . .` before dependency install (busts cache on every source change)
-- `ADD` for local files (use `COPY` - `ADD` is only for auto-extracting `.tar.gz` archives into the image)
 - `MAINTAINER` (deprecated - use `LABEL maintainer="..."`)
 - `RUN cd /dir && ...` (use `WORKDIR /dir`)
 - Separate `RUN` for each package install (chain with `&&`)
 - `chmod 777` on anything
-- Secrets in `ARG` or `ENV`
-- `FROM node:latest` or `FROM python` (unpinned)
+- Mutable `:latest` and implicit tags
 - `ENTRYPOINT` + `CMD` together unless ENTRYPOINT is the binary and CMD is overridable default args (e.g., `ENTRYPOINT ["/app"]` + `CMD ["--config", "/etc/app.yaml"]`)
 
 ## Compose
@@ -212,40 +140,11 @@ Read `references/compose-patterns.md` for complete Compose v5 templates (web+db,
 
 ### Compose v5
 
-- Do not use the old `version:` field.
 - Expect Bake-based builds, `watch`, dry-run validation, and newer model-oriented service wiring.
-- Keep dev and prod concerns separate; override files are still the sane default.
-- Treat healthchecks and dependency readiness as normal Compose design, not optional extras.
 
 ### Key patterns
 
-**Dev/prod separation** with override files:
-
-```yaml
-# compose.yaml (base)
-services:
-  app:
-    image: myapp:1.0.0
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:3000/health || exit 1"]
-      interval: 30s
-      timeout: 5s
-      start_period: 10s
-      retries: 3
-
-# compose.override.yaml (dev - auto-loaded)
-services:
-  app:
-    build: .
-    volumes:
-      - .:/app
-      - /app/node_modules
-    environment:
-      NODE_ENV: development
-    ports:
-      - "9229:9229"
-    command: bun run dev
-```
+Keep `compose.yaml` production-ready. Put hot reload, source bind mounts, and debug ports in the auto-loaded `compose.override.yaml`, and select production files explicitly. See Dev/Prod Separation in `references/compose-patterns.md`.
 
 **Secrets**: use top-level `secrets:` with `file:` or `external: true`, reference via `_FILE` env convention (e.g., `POSTGRES_PASSWORD_FILE: /run/secrets/db_pass`). Never hardcode secrets in `environment:`. See `references/compose-patterns.md` for the full template with secret wiring.
 
@@ -253,24 +152,22 @@ services:
 
 ### Compose anti-patterns
 
-- `version: "3.8"` - dead field, remove it
 - `container_name` on every service (breaks `docker compose up --scale`)
 - `restart: always` without healthcheck (infinite restart of broken containers)
 - `network_mode: host` when port mapping works (replace with a user-defined bridge network and explicit `ports:` mapping)
-- `depends_on` without `condition:` (ordering only, no readiness)
-- `volumes:` mounting entire project dir in production (dev pattern leak)
+- Mounting the entire project directory in production
 - `privileged: true` on a compose service instead of the host LXC
 - 20+ inline `environment:` entries (use `env_file:`)
 
 ## Security
 
-Read `references/security-and-compliance.md` for the full PCI-DSS 4.0 container requirements mapping, CVE reference, runtime hardening patterns, and scanning tool comparison.
+Read `references/security-and-compliance.md` for runtime hardening and scanning tool comparisons.
 
 ### Critical vulnerabilities (2025-2026)
 
 The full CVE table (Docker Desktop, runc, Trivy, Model Runner, BuildKit, Engine, Podman, go-archive) with impacts and fixed versions lives in `references/security-and-compliance.md`; read it when reviewing versions or answering a CVE question.
 
-**Action items**: upgrade runc to >= 1.4.0, BuildKit to >= 0.33.1, Docker Desktop to >= 4.71.0 (prefer the current 4.93.0 snapshot), Docker Engine to >= 29.8.2, Podman to >= 6.1.3 or 5.8.8, never pull Trivy v0.69.4/5/6. Pin ALL CI tool images to SHA256 digests.
+**Action items**: upgrade runc to >= 1.4.0, BuildKit to >= 0.33.1, Docker Desktop to >= 4.71.0 (prefer the current 4.93.0 snapshot), Docker Engine to >= 29.8.2, and Podman to >= 6.1.3 or 5.8.8.
 
 ### Hardened Compose baseline
 
@@ -321,9 +218,8 @@ For a hardened Dockerfile pattern, see `references/dockerfile-patterns.md` (Lang
 - **Sign images** with cosign (Sigstore): `cosign sign --key cosign.key <image>@<digest>`
 - **Generate SBOMs** at build time: `syft <image> -o spdx-json`
 - **Verify at deploy**: `cosign verify --key cosign.pub <image>@<digest>`
-- **Pin CI tool images to SHA256 digests.** Mutable tags are a proven attack vector (Trivy March 2026, tj-actions/reviewdog March 2025).
 - **Rescan published images on a schedule** with the CI scanner or registry-side scanning.
-- **Trivy**: use v0.76.2 from official releases, never below v0.72.0 (CVE-2026-63328 affects every earlier release). v0.69.4-6 contained credential-stealing malware; do not use any v0.69.x. If any CI pipeline ran compromised Trivy between March 19-23, 2026, rotate ALL secrets.
+- **Trivy**: use v0.76.2 from official releases, never below v0.72.0 (CVE-2026-63328 affects every earlier release). v0.69.4-6 contained credential-stealing malware; do not use any v0.69.x. Rotate ALL secrets if a compromised version ran, including in CI between March 19-23, 2026.
 
 ### PCI-DSS 4.0 container requirements (summary)
 
@@ -335,15 +231,12 @@ The per-requirement summary (Req 1 through Req 11.5) and the full mapping are in
 
 - Build with `docker build --check` first, then `buildx` with provenance and SBOM output.
 - Scan before deploy, sign by digest, and keep an SBOM artifact even if the registry also stores one.
-- Pin CI-side tools and actions to immutable digests, not mutable tags.
 
 ### Docker Model Runner (AI/ML)
 
 Read `references/compose-patterns.md` for the Model Runner Compose integration and the GPU container settings (`deploy.resources.reservations.devices`, `shm_size`).
 
 ## Production Checklist
-
-See AI Self-Check above for the full build-time checklist (Dockerfile correctness, Compose structure, layer caching, secrets, non-root user, healthchecks, base image pinning). The items below cover deploy-time and operational additions only.
 
 ### Deploy-time additions
 
@@ -364,34 +257,8 @@ For PCI scope, run the compliance checklist in `references/production-checklist.
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** DOCKER
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/docker/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **kubernetes** - for deploying containers to K8s clusters. Docker builds the image;
-  kubernetes deploys it. Dockerfile optimization belongs here; K8s manifests belong there.
-- **ci-cd** - for pipeline design that builds and pushes images. Docker skill covers the
-  Dockerfile and Compose patterns; ci-cd covers the pipeline stages around them.
-- **security-audit** - for auditing container images, scanning for CVEs, and supply chain
-  risks. Docker skill covers hardening best practices; security-audit runs the actual audit.
-- **ansible** - can manage containers via `community.docker`, but image building and Compose
-  design belong here.
-- **databases** - for database containers in Docker Compose. Docker skill owns the Compose
-  pattern; databases skill owns the engine tuning within the container.
-- **git** - for git tags and version control. Docker skill handles container image tagging;
-  git handles git tags and release workflows.
+Follow `references/output-contract.md` when analyzing, reviewing, auditing, or improving existing repo content. Save reports to `docs/local/audits/docker/<YYYY-MM-DD>-<slug>.md`.
 
 ## Rules
 
-1. **Resolve production images to digests.** Template tags illustrate image families; they are mutable and do not establish reproducibility.
-2. **Multi-stage builds for compiled/transpiled languages.** Build tools do not belong in production images.
-3. **Non-root user.** Every production container must run as non-root (numeric UID for K8s compat).
-4. **Meaningful service healthchecks.** Use Dockerfile, Compose, or orchestrator probes for long-running services; use exit status for one-shot jobs and document external monitoring.
-5. **Pin CI tools to SHA256 digests.** Mutable tags are compromised supply chain vectors (Trivy CVE-2026-33634 March 2026, tj-actions CVE-2025-30066 (upstream: reviewdog CVE-2025-30154) March 2025).
-6. **Trivy v0.72.0 or newer, never v0.69.x.** v0.69.4-6 contained credential-stealing malware, and CVE-2026-63328 affects every release before v0.72.0. If you ran a compromised version, rotate secrets.
-7. **Resource limits on production containers.** Memory and CPU limits prevent noisy neighbors and OOM cascading.
+Apply the AI Self-Check and the Security section's Trivy requirements. Pin CI tools and actions to immutable digests, using SHA256 for tool images (Trivy CVE-2026-33634, March 2026, and tj-actions CVE-2025-30066 via reviewdog CVE-2025-30154, March 2025).
