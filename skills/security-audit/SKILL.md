@@ -133,7 +133,9 @@ If the codebase uses LLMs, AI agents, MCP servers, or AI-generated code, check f
 
 **Slopsquatting** (AI package hallucination):
 - Check for dependencies that don't exist on the registry (AI-hallucinated package names that attackers register). ~20% of AI code samples recommend nonexistent packages, and 43% of hallucinated package names repeat consistently across reruns of the same prompt (Lanyado et al., "We Have a Package for You!", 2024).
-- Verify every unfamiliar package name actually exists: `npm view <pkg> 2>/dev/null` or `pip show <pkg>`
+- Look up unfamiliar names on the project's intended registry with `npm view <pkg> version`
+  or `python -m pip index versions <pkg>`. Keep errors visible. Resolve registry access,
+  authentication, or Python version filtering before concluding that a package is missing.
 
 **Agent security patterns:**
 - **ASI01 - Goal Hijack**: Can user input redirect agent objectives? Check for unvalidated prompt injection in user-facing AI features.

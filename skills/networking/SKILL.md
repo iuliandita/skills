@@ -289,8 +289,15 @@ NAT traversal, and overlay network comparison.
 
 iptables is legacy. nftables is the default on Debian 11+, RHEL 9+, Arch, and most modern distros.
 
+Use this example only when the file owns `table inet filter`. Apply over SSH with the timed
+rollback in Step 3.
+
 ```
 # Minimal nftables ruleset - stateful firewall with SSH
+# Replace only this table in one nft -f transaction.
+table inet filter
+delete table inet filter
+
 table inet filter {
   chain input {
     type filter hook input priority 0; policy drop;

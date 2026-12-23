@@ -922,15 +922,20 @@ If the watch exits non-zero, the release workflow failed. The tag is already pus
 If the release breaks production after merge:
 
 1. **Don't panic-delete the tag.** Deleted tags leave artifacts orphaned.
-2. **Revert the merge commit**:
+2. **Open a rollback PR/MR.** Identify the affected release branch and its remote.
+   From a clean checkout, branch from the freshly fetched release branch:
+
    ```bash
-   # Inspect parents: use -m only for an actual merge and select its intended mainline.
+   git fetch "$REMOTE"
+   git switch -c "$ROLLBACK_BRANCH" "$REMOTE/$BASE_BRANCH"
    git show --no-patch --format='%P' "$MERGE_SHA"
-   # Squash/single-parent result: git revert "$MERGE_SHA"
-   # Merge result, first parent confirmed as release base: git revert -m 1 "$MERGE_SHA"
-   git push origin "$BASE_BRANCH"
    ```
-3. **Cut a new patch release** with the revert, don't try to replace the broken tag.
+
+   For a single-parent commit, run `git revert "$MERGE_SHA"`. For a merge commit,
+   confirm the intended mainline parent before using `git revert -m <parent-number> "$MERGE_SHA"`.
+   After the revert and its checks succeed, push with `git push -u "$REMOTE" "$ROLLBACK_BRANCH"`
+   and open the PR/MR into the affected release branch. Follow its review and merge gates.
+3. **Cut a new patch release** after the rollback PR/MR merges.
 4. **File a post-mortem item** (roadmap skill) about what CI missed.
 
 Never force-push to the base branch. Never delete a published tag.

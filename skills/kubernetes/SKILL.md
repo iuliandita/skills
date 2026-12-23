@@ -50,6 +50,7 @@ This skill runs inside an AI agent. AI tools consistently produce the same K8s s
 
 - [ ] Security context present on every pod AND every container (not just one level)
 - [ ] `runAsNonRoot: true`, `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, `drop: ["ALL"]`
+- [ ] Each image's entrypoint and startup tested under that security context, or incompatibility flagged
 - [ ] Resource `requests` AND `limits` set (AI almost never includes these unprompted)
 - [ ] Image tag is pinned (not `:latest`, not omitted). Prefer SHA256 digest for production.
 - [ ] No hardcoded secrets in env vars, ConfigMaps, or Helm values
@@ -173,6 +174,11 @@ Read `references/manifest-templates.md` for complete, copy-pasteable YAML templa
 - **Headless** (`clusterIP: None`): StatefulSet pod discovery
 
 **Security context** (non-negotiable on every pod - both pod-level AND container-level). See the Deployment template in `manifest-templates.md` for the full YAML. Key fields: `runAsNonRoot`, `readOnlyRootFilesystem`, `allowPrivilegeEscalation: false`, `drop: ["ALL"]`, `seccompProfile: RuntimeDefault`.
+Check each image's entrypoint and startup under these settings before rollout. Keep
+[Restricted Pod Security](https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted):
+drop `ALL` capabilities and add back only `NET_BIND_SERVICE` when needed. Flag images that
+require root or capabilities such as `CHOWN`, `SETUID`, or `SETGID`. Use a compatible image or
+adjust its startup to run unprivileged.
 
 **Probe types** (select meaningful checks for the workload; auxiliary sidecars need readiness only when they must gate Pod traffic):
 - `startupProbe`: gates the other probes until the app is ready (high `failureThreshold`, moderate `periodSeconds`)

@@ -100,8 +100,9 @@ succeed where approaches that *remove* it cannot. Reach for the ignoring lever f
   breaks because `authorized_keys` is unreadable. Have a password-capable admin account and, on
   a unit you may need to recover, console or serial access.
 - **DSM's firewall and network config are owned by DSM.** Direct iptables edits do not persist.
-- **`btrfs check --repair` prompts for confirmation and blocks forever with no stdin.** It looks
-  like a hang. Pipe `yes` into it if you have already decided to run it.
+- **`btrfs check --repair` can wait for confirmation.** Follow the procedure in
+  `btrfs-recovery.md` and verify the unmounted dm-snapshot overlay and origin write protection
+  before running or confirming a repair.
 
 ## Remote work discipline
 

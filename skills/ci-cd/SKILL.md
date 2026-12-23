@@ -31,7 +31,7 @@ runners, dependency updates, scanning, review gates, and rollout order.
 - Setting up security scanning in CI (SAST, SCA, container scanning, secret detection)
 - Configuring runners (install, register, executor choice, hardening) - see `references/runners.md`
 - Setting up caching strategies or artifact management
-- PCI-DSS 4.0 compliance for CI/CD (Req 6.2.1, 6.2.4, 6.3.2, 6.4.2, 6.5.3)
+- PCI-DSS 4.0 compliance for CI/CD
 - Migrating pipelines between platforms (GitLab -> GitHub, GitHub -> Forgejo)
 - Troubleshooting failed pipelines, flaky jobs, or runner issues
 
