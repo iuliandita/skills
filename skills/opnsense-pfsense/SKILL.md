@@ -29,7 +29,7 @@ in that file). Do not restate version numbers here.
 
 ## When NOT to use
 
-- Linux networking, reverse proxies, VPN setup, or nftables work outside firewall appliances - use **networking**
+- Linux networking, reverse proxies, DNS, VPN setup, or nftables work outside firewall appliances - use **networking**
 - Cloud firewall rules, WAF configuration, or AWS/GCP/Azure network ACLs - use **networking** or the relevant IaC skill (**terraform**, **ansible**)
 - General shell scripting or local shell behavior outside the BSD firewall context - use **shell-scripting**
 - Fleet-wide configuration management via playbooks - use **ansible**
@@ -238,21 +238,8 @@ config system, REST API, IPv6 gotchas, SOPs, and recovery procedures.
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** OPNSENSE-PFSENSE
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/opnsense-pfsense/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **networking** - for Linux reverse proxies, VPNs, DNS, nftables, and cloud network ACLs (AWS/GCP/Azure security groups, WAF rules) outside BSD firewall appliances
-- **terraform** - for provisioning and managing cloud firewall rules, WAF policies, and network ACLs as infrastructure-as-code
-- **ansible** - for fleet-wide firewall automation or playbook-based configuration management
-- **shell-scripting** - for general shell scripting and local shell behavior; this skill covers the FreeBSD firewall context
-- **security-audit** - for defensive security review of application code and supply chain, rather than firewall administration
-- **privilege-escalation** (opt-in; if installed) - for authorized offensive testing and post-exploitation, not defensive firewall operations
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+repo content; answer questions, teach, and create new content without it. Bucket: `audits`.
 
 ---
 

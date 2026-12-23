@@ -39,13 +39,15 @@ in that file). Do not restate version numbers here.
 - Checking whether a live cluster is healthy right now (point-in-time, read-only diagnostics) -
   use **kubernetes-health**
 - Writing or reviewing Kubernetes manifests, Helm charts, or the Prometheus Operator CRDs as
-  K8s objects - use **kubernetes**
+  K8s objects - use **kubernetes**; the rules and SLO/alert config they carry stay here
 - Wiring CI/CD pipelines (the skill defines what they should emit and gate on, not the pipeline
   itself) - use **ci-cd**
 - Localizing an unknown-layer live failure once signals exist (consuming signals to find root
   cause) - use **debug-triage**
-- Application security review or secret scanning in telemetry - use **security-audit**
-- Database engine health, native metrics, query plans, or engine-specific tuning - use **databases**
+- Application security review or secret scanning in telemetry - use **security-audit**; flagging
+  secrets in telemetry as a gap stays here
+- Database engine health, native metrics, query plans, or engine-specific tuning - use **databases**;
+  cross-service collection, dashboards, alert routing, and SLOs built from those signals stay here
 
 ---
 
@@ -223,28 +225,8 @@ but no evidence it is collected" as a gap, not a pass.
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** OBSERVABILITY
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **audit a repo for observability gaps** (the Wave 3 lens), apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/observability/<YYYY-MM-DD>-<slug>.md`. When invoked to **build instrumentation, rules, pipelines, or dashboards**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit mode).
-
-## Related Skills
-
-- **kubernetes-health** - point-in-time, read-only Kubernetes diagnostics ("is it healthy now").
-  Observability builds the standing signal pipeline ("can we see it over time"). kubernetes-health
-  reads signals live; observability defines and audits them.
-- **kubernetes** - authors manifests, Helm, and Operator CRDs as K8s objects. Observability authors
-  the instrumentation, rules, and SLO/alert config those objects carry, platform-agnostic.
-- **debug-triage** - consumes signals to localize an unknown-layer live failure. Observability
-  produces the signals it consumes: producer vs consumer.
-- **ci-cd** - wires the pipeline. Observability defines what the pipeline should emit and gate on,
-  not the pipeline itself.
-- **security-audit** - reviews exploitable vulnerabilities and secret exposure. Observability flags
-  secrets-in-telemetry as a gap but does not replace a security review.
-- **databases** - owns engine-native metrics, health, query plans, and tuning. Observability owns
-  cross-service collection, dashboards, alert routing, and SLOs built from those signals.
+Follow `references/output-contract.md` when auditing a repo for observability gaps (the Wave 3
+lens); build instrumentation, rules, pipelines, and dashboards without it. Bucket: `audits`.
 
 ## Rules
 

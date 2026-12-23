@@ -31,8 +31,9 @@ changing pins or relying on a runtime feature.
 
 - Kubernetes manifests or Helm charts; use **kubernetes**
 - Read-only Kubernetes health checks; use **kubernetes-health**
-- VM guest configuration; use **ansible** or **virtualization**
+- VM guest or other post-provisioning configuration; use **ansible** or **virtualization**
 - CI/CD pipeline architecture; use **ci-cd**
+- Container image design; use **docker**
 - Database schema, indexing, replication, or engine operations; use **databases**
 - Application security auditing; use **security-audit**
 - Proxmox VM/LXC provisioning specifics (bpg/proxmox provider, templates, cloud-init); use **virtualization** - this skill owns general HCL/module/state work
@@ -109,22 +110,8 @@ removal, force-unlock, or a live migration without explicit authorization and a 
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** TERRAFORM
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. For analysis, review, audit, or improvement of existing content, apply the
-  local reporting rules and write `docs/local/audits/terraform/<YYYY-MM-DD>-<slug>.md`. Building or
-  explaining infrastructure remains conversational.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info`
-
-## Related Skills
-
-- **ansible** - configuration after provisioning
-- **kubernetes** / **kubernetes-health** - cluster configuration and read-only cluster diagnostics
-- **databases** - database engine operations behind provisioned services
-- **ci-cd** - pipeline design that invokes Terraform
-- **docker** - container image design
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+content; build and explain infrastructure without it. Bucket: `audits`.
 
 ## Rules
 

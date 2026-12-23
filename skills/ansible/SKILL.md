@@ -39,14 +39,15 @@ This skill covers four domains depending on context:
 
 ## When NOT to use
 
-- Infrastructure provisioning (VPCs, RDS, EC2, cloud resources) - use **terraform**
-- Kubernetes manifests, Helm charts, cluster architecture - use **kubernetes**
-- Dockerfiles, Compose stacks, container image optimization - use **docker**
+- Infrastructure provisioning (VPCs, RDS, EC2, cloud resources) - use **terraform**; configuring what it creates stays here
+- Kubernetes manifests, Helm charts, cluster architecture - use **kubernetes**; deploying through `kubernetes.core` stays here
+- Dockerfiles, Compose stacks, container image optimization - use **docker**; managing containers through `community.docker` stays here
+- Database engine tuning (`postgresql.conf`, `pg_hba.conf`) - use **databases**; deploying those configs stays here
 - CI/CD pipeline design (stages, runners, caching) - use **ci-cd**
-- Security audits of application code (SAST, dependency scanning) - use **security-audit**
+- Security audits of application code (SAST, dependency scanning), or of playbooks for credential exposure, vault misuse, and Galaxy supply-chain risk - use **security-audit**
 - Shell scripting or one-off commands - use **shell-scripting**
 - Firewall appliance management (OPNsense/pfSense) - use **opnsense-pfsense**
-- Single-machine OS-level admin questions (package setup, user management, service config without automation context) - use the appropriate distro skill: **debian-ubuntu**, **rhel-fedora**, **debian-ubuntu**, or **arch-linux**
+- Single-machine OS-level admin questions (package setup, user management, service config without automation context) - use the appropriate distro skill: **debian-ubuntu** (also for Kali), **rhel-fedora**, or **arch-linux**
 
 ---
 
@@ -360,31 +361,8 @@ The CVE table (severity, description, mitigation) is in `references/deprecations
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** ANSIBLE
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/ansible/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **terraform** - provisions infrastructure (VMs, networks, cloud resources). Ansible configures
-  what Terraform creates. Day-1 provisioning = terraform; day-2 configuration = ansible.
-- **kubernetes** - for K8s manifests, Helm charts, cluster architecture. Ansible can deploy to
-  K8s via `kubernetes.core` collection, but manifest design belongs in the kubernetes skill.
-- **docker** - for Dockerfile and Compose patterns. Ansible can manage containers via
-  `community.docker`, but image building and Compose design belong in the docker skill.
-- **databases** - for engine configuration (postgresql.conf, pg_hba.conf). Ansible automates
-  the deployment of those configs; databases skill owns the tuning decisions.
-- **ci-cd** - for pipeline design. Ansible can be called from CI/CD pipelines, but pipeline
-  structure (stages, jobs, caching) belongs in the ci-cd skill.
-- **security-audit** - for auditing Ansible playbooks for credential exposure, vault misuse,
-  or supply chain risks in Galaxy dependencies.
-- **debian-ubuntu** - for Debian/Ubuntu/Mint OS-level admin questions outside an automation context.
-- **rhel-fedora** - for RHEL/Fedora/CentOS OS-level admin questions outside an automation context.
-- **debian-ubuntu** - for Kali Linux administration outside an automation context.
-- **arch-linux** - for Arch Linux / CachyOS OS-level admin questions outside an automation context.
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+repo content; answer questions, teach, and create new content without it. Bucket: `audits`.
 
 ---
 

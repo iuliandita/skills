@@ -33,9 +33,11 @@ in that file). Do not restate version numbers here.
 
 ## When NOT to use
 
-- General REST API development that doesn't use MCP - use **backend-api**
+- General REST/GraphQL API development that doesn't use MCP - use **backend-api**
 - Claude API / Anthropic SDK usage in an application - use **llm-app-development**
 - Security auditing existing servers across a codebase - use **security-audit** (it has an MCP section)
+- Reviewing MCP server code for correctness beyond security - use **code-review**
+- Containerizing MCP servers with minimal capabilities - use **docker**
 - Using MCP browsing tools to browse or scrape web pages - use the host's browsing tools
 - Writing prompts for LLMs (not MCP prompt resources) - use **prompt-generator**
 
@@ -399,24 +401,8 @@ Check generated server code against the list in `references/common-mistakes.md`.
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** MCP
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/mcp/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **security-audit** - for auditing MCP servers as part of a broader security review. The
-  security-audit skill's ASI and MCP sections cover vulnerability patterns; this skill covers
-  building servers correctly from the start.
-- **code-review** - for reviewing MCP server code for correctness beyond security.
-- **docker** - for containerizing MCP servers with minimal capabilities.
-- **llm-app-development** - for Claude API / Anthropic SDK usage in the application that calls MCP tools. Use llm-app-development, not this skill, for Anthropic SDK integration code.
-- **backend-api** - for general REST/GraphQL API development that does not use the MCP protocol.
-- Use the host's browsing tools to read or interact with web pages; this skill builds MCP servers.
-- **prompt-generator** - for writing LLM prompts (not MCP prompt resources); route there when the request is about prompt engineering rather than MCP server construction.
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+repo content; answer questions, teach, and create new content without it. Bucket: `audits`.
 
 ---
 
