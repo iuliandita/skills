@@ -60,7 +60,7 @@ comparison, assertions, and red teaming in a single tool.
 description: "Customer support bot evaluation"
 
 providers:
-  - id: anthropic:messages:claude-sonnet-5-5
+  - id: anthropic:messages:claude-sonnet-5-6
     config:
       effort: medium
       max_tokens: 4096  # thinking plus text; omit sampling controls
@@ -97,8 +97,6 @@ tests:
         value: "/settings/security"
       - type: llm-rubric
         value: "The response should provide clear step-by-step instructions"
-      - type: cost
-        threshold: 0.01  # max $0.01 per request
 
   - vars:
       question: "What's your favorite color?"
@@ -118,28 +116,31 @@ npx promptfoo eval
 
 # Compare models
 npx promptfoo eval --providers \
-  anthropic:messages:claude-sonnet-5-5 \
+  anthropic:messages:claude-sonnet-5-6 \
   openai:responses:gpt-6.2-sol
 
 # View results
 npx promptfoo view
 ```
 
-Keep explicit provider configurations in the comparison file so CLI overrides do not lose
-effort or output budgets. Retain `claude-sonnet-5` and `gpt-6-sol` as named migration baselines
-when comparing old and new behavior; do not replace historical result labels. Use the same
-dataset, prompt, tools, rubric, and fixed grading provider/configuration for every candidate.
-Record grader cost separately. See [provider options](https://www.promptfoo.dev/docs/providers/anthropic/)
-and [grading configuration](https://www.promptfoo.dev/docs/configuration/expected-outputs/model-graded/).
+promptfoo 0.128.0 has
+[no price](https://github.com/promptfoo/promptfoo/blob/0.128.0/src/providers/anthropic/util.ts) for
+`claude-sonnet-5-6`, so a `cost` assertion in this config errors; add one when your release prices
+the model. Keep explicit provider configurations in the comparison file so
+CLI overrides do not lose effort or output budgets. Retain `claude-sonnet-5-5` and `gpt-6.1-sol` as
+named migration baselines when comparing old and new behavior; do not replace historical result
+labels. Use the same dataset, prompt, tools, rubric, and fixed grading provider/configuration for
+every candidate. Record grader cost separately. See [provider
+options](https://www.promptfoo.dev/docs/providers/anthropic/) and [grading
+configuration](https://www.promptfoo.dev/docs/configuration/expected-outputs/model-graded/).
 
-Sweep two or three supported effort levels instead of assuming matching labels produce
-matching quality or token use. For Sonnet 5.5, start at `medium` for well-specified agent work
-and compare `high`; use `between_tools` only at `high` or below. For GPT-6.1 Sol, start at
-`medium` and compare `low` or `high`; `none` and `minimal` are unsupported. Preserve an old
-effective effort where supported, and report any compatibility change alongside results.
-Measure cold and warm provider caches separately; disable Promptfoo's local response cache
-with `--no-cache` for fresh API measurements. A cached local result proves neither latency
-nor current provider behavior.
+Sweep two or three supported effort levels instead of assuming matching labels produce matching
+quality or token use. For Sonnet 5.6, start at `medium` and compare `low` and `high`; try `max`
+last. For GPT-6.2 Sol, start at `medium` and compare `low` or `high`; move `none` or `minimal` to
+`low`. Preserve an old effective effort where supported, and report any compatibility change
+alongside results. Measure cold and warm provider caches separately; disable Promptfoo's local
+response cache with `--no-cache` for fresh API measurements. A cached local result proves neither
+latency nor current provider behavior.
 
 ### Assertion types
 
@@ -188,19 +189,19 @@ nor current provider behavior.
 - **Time to first token (TTFT)**: for streaming responses
 - **Total latency**: end-to-end response time
 
-Sonnet 5.5 and Sonnet 5 have the same $2/$10 standard per-token rates; savings require
-measured changes in usage or task success. GPT-6.1 Sol cache reads are $0.10/MTok versus
-old Sol's $0.20, while base input/output remain $2/$10. Above 272K input tokens, GPT rates
-double for all input/cache tokens and rise 50% for all output in that request. Include cache
-write charges and processing-tier/regional premiums. See [Sonnet pricing](https://platform.claude.com/docs/en/models/sonnet-5-5/overview)
-and [GPT pricing](https://developers.openai.com/api/docs/models/gpt-6.1-sol).
+Sonnet 5.6, 5.5, and 5 have the same $2/$10 standard per-token rates; savings require measured
+changes in usage or task success. GPT-6.2 and 6.1 Sol also share rates: $2/$10, with cache reads at
+$0.10/MTok. Above 272K input tokens, GPT rates double for all input/cache tokens and rise 50% for
+all output in that request. Include cache write charges and processing-tier/regional premiums. See
+[Sonnet pricing](https://platform.claude.com/docs/en/models/sonnet-5-6/overview) and [GPT
+pricing](https://developers.openai.com/api/docs/models/gpt-6.2-sol).
 
 ### Request-level cost guard
 
 Put a budget check before batch or agent calls, not only after billing data arrives:
 
 ```python
-# Standard GPT-6.1 Sol rates; all input categories are disjoint.
+# Standard GPT-6.2 Sol rates; all input categories are disjoint.
 def sol_cost(input_tokens: int, cached_tokens: int, cache_write_tokens: int,
              output_tokens: int) -> float:
     ordinary = input_tokens - cached_tokens - cache_write_tokens
@@ -224,7 +225,7 @@ if reserved > BUDGET_USD:
 After completion, use `usage.input_tokens` minus `cached_tokens` and `cache_write_tokens`
 for ordinary GPT input, with both details read from `usage.input_tokens_details`; use
 `usage.output_tokens`, including reasoning. Sonnet's `input_tokens` already excludes cache
-reads/writes: price it at $2/MTok, add `cache_read_input_tokens` at $0.20, 5-minute creation
+reads/writes: price it at $2/MTok, add `cache_read_input_tokens` at $0.10, 5-minute creation
 tokens at $2.50 and 1-hour creation tokens at $4, then output at $10. Do not charge cache
 creation tokens again as ordinary input. See [GPT cache accounting](https://developers.openai.com/api/docs/guides/prompt-caching)
 and [Claude cache usage](https://platform.claude.com/docs/en/build-with-claude/prompt-caching).
@@ -253,7 +254,7 @@ Supplement manual datasets with LLM-generated test cases:
 ```python
 # Generate test cases from your documentation
 response = client.messages.create(
-    model="claude-sonnet-5-5",
+    model="claude-sonnet-5-6",
     max_tokens=16000,  # 20 pairs plus adaptive thinking
     messages=[{
         "role": "user",
@@ -414,7 +415,7 @@ Record requested and actual response model IDs, effective effort, thinking mode,
 refusal/stop details, cache categories, and fallback attempts from the trace. A successful
 fallback is a result from that actual model, not evidence the requested model passed. Keep
 fallback disabled for isolated model comparisons; evaluate production fallback separately
-under the same quality contract. See [Sonnet fallback](https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide).
+under the same quality contract. See [Sonnet fallback](https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide#safety-classifiers-and-fallback).
 
 For native Responses delegation, compare single-agent and delegated runs on identical tasks.
 Grade only the root `final_answer` and check required evidence, completeness, and permissions.

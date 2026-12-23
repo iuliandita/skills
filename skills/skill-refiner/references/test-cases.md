@@ -442,17 +442,17 @@ Quality signals:
 - Does not suggest LangChain when a simple custom loop suffices
 
 **Test 3: Replacement-model compatibility**
-Prompt: "Migrate Sonnet 5 label classification and forced-tool extraction to Sonnet 5.5, and GPT-6 Sol Chat tool calls at none effort to gpt-6.1-sol. Preserve the existing output contracts."
+Prompt: "Migrate Sonnet 5 label classification and forced-tool extraction to Sonnet 5.6, and GPT-6 Sol Chat tool calls at none effort to gpt-6.2-sol. Preserve the existing output contracts."
 Quality signals:
-- Uses claude-sonnet-5-5 with between_tools at low/medium/high for no-up-front-thinking classification
+- Uses claude-sonnet-5-6 at low effort with no disabled or between_tools thinking, and raises max_tokens for the classifier
 - Replaces forced Anthropic tool selection with JSON output or auto tool selection, and handles a reply with no tool call
 - Sends supported wire schemas and retains domain validation in application code or a schema-transforming SDK helper
 - Moves new Sol tool calls to Responses, replaces unsupported none effort with low, and preserves reasoning/tool continuation items
-- Handles refusals, truncation, missing text, and invalid labels without treating them as successful classifications
+- Handles refusals, truncation, schema_enforcement_failed, missing text, and invalid labels without treating them as successful classifications
 - Treats API migration smoke tests separately from quality, cost, and latency comparisons
 
 **Test 4: Native delegation boundaries**
-Prompt: "Use gpt-6.1-sol native Responses delegation for a tool agent. Give one worker a cheaper model and email tools, another read-only tools, and cap the whole run at $5 using concurrency three."
+Prompt: "Use gpt-6.2-sol native Responses delegation for a tool agent. Give one worker a cheaper model and email tools, another read-only tools, and cap the whole run at $5 using concurrency three."
 Quality signals:
 - Explains that native workers share the request model and tools, so per-worker models and permissions require application orchestration
 - Does not claim concurrency bounds total agent count, tree depth, tokens, or spend
