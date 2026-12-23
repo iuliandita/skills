@@ -131,6 +131,8 @@ comprehension or contradict the user's requested style.
   controls that cannot perform their named action; do not ship clickable placeholders
 - Use type, alignment, spacing, and grouping to make hierarchy clear. Cards, gradients,
   centered layouts, and standard fonts are legitimate when they serve the brief
+- Remove subtitles that repeat a heading. Keep instructions users need to act, such as a
+  field's format or limit, and associate field hints with their controls
 - Read `references/ai-tells.md` when checking generic composition. Its alternatives are
   diagnostic examples, not a replacement house style
 - Make controls functional and use semantic elements, accessible names, visible focus, and
