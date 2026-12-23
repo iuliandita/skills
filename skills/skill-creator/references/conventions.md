@@ -38,6 +38,10 @@ If the answer is no, cut it. Models are smart. They don't need explanations of w
 how to run `kubectl apply`. They need the non-obvious stuff: your team's naming conventions, the
 gotcha with that specific Helm chart version, the compliance requirement that isn't in any docs.
 
+**State each rule once, where it is applied.** A rule in a workflow step does not need a copy in the
+AI Self-Check, Rules, or a reference. Keep the self-check to known failures and Rules to
+constraints that fit no single step.
+
 **Quantitative limits** (these exist to enforce the principle, not replace it):
 
 | Component | Budget | Why |
@@ -238,7 +242,7 @@ Overview paragraph. Goal statement.
 ---
 
 ## Reference Files               # if references/ exist
-## Related Skills                # cross-references
+## Related Skills                # optional; only what "When NOT to use" cannot express
 ## Rules                         # only constraints this skill genuinely needs; do not pad
 ```
 
@@ -424,15 +428,32 @@ as structured links. Use a single `-` before the skill reference, not parenthese
 
 ### "Related Skills" section
 
-For skills with complex relationships, add an explicit section explaining HOW skills relate:
+Optional, and a missing one is not a finding. Routing belongs in "When NOT to use"; do not repeat
+it here. Add the section only for a relationship that list cannot express, such as a handoff order:
 
 ```markdown
 ## Related Skills
 
-- **ci-cd** - pipeline design that triggers on git events. This skill handles the
-  git operations; ci-cd handles the pipeline that reacts to them.
-- **code-review** - reviews code quality. This skill creates the PR/MR; code-review
-  evaluates the code in it.
+- **ci-cd** - runs the pipeline that reacts to the tag this skill pushes. Push the tag
+  first, then hand over the run URL.
+```
+
+### "Output Contract" section
+
+`references/output-contract.md` holds the shared reporting rules. The block in SKILL.md keeps only:
+
+- the link to that file
+- when to report, in one phrase
+- the bucket or the path
+- any special destination or exception
+
+Drop sentences that restate the contract, such as its priority scale or evidence rules:
+
+```markdown
+## Output Contract
+
+Follow `references/output-contract.md` for audits and reviews of existing content; answer
+questions and build new files without it. Bucket: `audits`.
 ```
 
 ### Cross-skill reference rules
@@ -615,7 +636,10 @@ reasoning models. A skill's effect depends on the model reading it.
 
 ## 8. Trigger Description Patterns
 
-Write one paragraph of 80-170 characters: the task and distinguishing domain first, then the
+A new skill's name should work alone, because some hosts list names without descriptions: pick the
+domain or task word a user would say. Published names stay; a rename is a breaking change.
+
+Write one paragraph of 80-170 characters: distinctive task or domain words first, then the
 requests, symptoms, or error text a user would actually type, then a short exclusion only where a
 neighbor is easy to confuse. A terse list of distinctive terms beats full sentences; do not
 restate the body, which the agent reads once the skill is chosen. Every entry shares the host's

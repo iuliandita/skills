@@ -71,7 +71,8 @@ The YAML `description` field supplies agent routing hints, governed by the
 task-first description rule in `scripts/lint-skills.sh`. Its window differs from
 the first paragraph's: a single paragraph of 80-170 characters that leads with
 the task and domain, then the requests or symptoms a user would actually type.
-Terse term lists are fine; every description loads in every session. Name the
+Terse term lists are fine. Hosts may shorten or omit descriptions, so open with
+distinctive words and give a new skill a name that works alone. Name the
 nearest neighbor in a short exclusion when the two are easy to confuse.
 `scripts/validate-spec.sh` warns outside 80-170 and fails only above the
 1024-character spec limit.
