@@ -70,14 +70,28 @@ Run the cheap secret and dependency passes early. In the manual passes, prioriti
 3. Missing tools: note as "skipped (not installed)" in the report with the install command. Never install without asking. If no secret scanner (`betterleaks`, `gitleaks`, `trufflehog`) and no `semgrep` is available, warn that the audit will be manual-only and significantly less thorough.
 4. Determine scope: user-specified files > uncommitted changes (offer choice) > full repo.
 5. Record current commit SHA for the report.
-6. Create a private directory (mode 700) for raw scanner reports: `SCAN_DIR=$(mktemp -d) && echo "$SCAN_DIR"`. If shell state does not carry over between commands, set `SCAN_DIR` to the printed path again.
+6. Keep raw scanner reports (Steps 2 and 5) in a private directory (mode 700) and remove it when the scans end, also after a failed or interrupted scan. When all scans run in one shell:
+
+   ```bash
+   (
+     SCAN_DIR=$(mktemp -d) || exit 1
+     trap 'rm -r "$SCAN_DIR"' EXIT
+     trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+     echo "$SCAN_DIR"; rc=0
+     # each scan: <command> || { rc=$?; echo "<scanner> exit $rc"; }
+     # then print file, line and rule per finding, never the matched text
+     exit "$rc"
+   )
+   ```
+
+   Otherwise run `mktemp -d` alone, stop if it fails, put the printed path in place of `$SCAN_DIR` in each command, and always finish with `rm -r -- <that literal path>`.
 
 ### Step 2: Secret Scanning (Pass 1 - Automated)
 
 **Tools** (preference order, use whatever's available):
 1. `betterleaks git . --redact --report-format json --report-path "$SCAN_DIR/betterleaks.json"` (2.x replaces both report flags with `--output "$SCAN_DIR/betterleaks.json"`) or `gitleaks git . --redact --report-format json --report-path "$SCAN_DIR/gitleaks.json"`
-2. `set -o pipefail; trufflehog filesystem . --json | jq -c '{DetectorName, Verified, SourceMetadata}' > "$SCAN_DIR/trufflehog.json"`. TruffleHog has no redaction flag, so the filter keeps only detector and location. Without `jq`, write the raw JSON to the same directory.
-3. **Fallback**: use `rg`, `grep`, or equivalent pattern search with `references/grep-patterns.md` (Secret Scanning Fallback section)
+2. `set -o pipefail; trufflehog filesystem . --json --no-verification --no-update | jq -c '{DetectorName, SourceMetadata}' > "$SCAN_DIR/trufflehog.json"`. Report hits as unverified candidates. Drop `--no-update` if a packaged wrapper already sets it ("cannot be repeated"). TruffleHog has no redaction flag: without `jq`, keep the same two fields with `python3` or skip it with a note, and never save or print the raw JSON.
+3. **Fallback**: use `rg`, `grep`, or equivalent pattern search with `references/grep-patterns.md` (Secret Scanning Fallback section). Print only file and line: `rg -nHo -r '' -f <pattern-file> .` or `grep -rnE -f <pattern-file> . | cut -d: -f1,2` (a file, because the patterns contain quotes)
 
 Also check git history for committed-then-removed secrets: `git log --all --diff-filter=A -- '*.env*'`
 
@@ -144,7 +158,7 @@ If the codebase uses LLMs, AI agents, MCP servers, or AI-generated code, check f
 
 **Tools**:
 1. `semgrep scan --config auto --json --output "$SCAN_DIR/semgrep.json" .` (or `--config p/owasp-top-ten --config p/javascript --config p/typescript`)
-2. `bandit -r src/ -f json` (Python only - includes B614 unsafe `torch.load()` and B615 insecure Hugging Face model downloads since 1.9.x)
+2. `bandit -r src/ -f custom --msg-template '{relpath}:{line}: {test_id} {severity} {confidence}'` (its JSON `code` and `issue_text` fields can hold secrets; Python only - includes B614 unsafe `torch.load()` and B615 insecure Hugging Face model downloads since 1.9.x)
 3. Check for `eslint-plugin-security` in devDependencies (JS/TS)
 
 Look for user input reaching eval/SQL/shell, SSRF, path traversal, prototype pollution, ReDoS, and unsafe deserialization.
@@ -204,11 +218,9 @@ Read the CI/CD section of `references/hardening-checklists.md` and the Pass 9 pa
 
 Read `references/report-guide.md` for the severity classification, OWASP mapping table, and report template.
 
-Separate confirmed vulnerabilities, hardening recommendations, and open questions; give each material finding a remediation and a verification step. Protect sensitive findings and reproduction data.
+Separate confirmed vulnerabilities, hardening recommendations, and open questions; give each material finding a remediation and a verification step. Protect sensitive findings and reproduction data. For a secret, give its location and type, never its value.
 
 Save to `docs/local/audits/security-audit/<YYYY-MM-DD>-<slug>.md`. The report contains vulnerability details, so run `git check-ignore -q docs/local/audits/security-audit/<file>` before writing it. If it fails, offer to add the bare `docs/local/` rule, then rerun the check; do not write the report until it passes.
-
-When the audit ends or stops early, remove the raw scanner reports: `rm -r -- "${SCAN_DIR:?}"`.
 
 ## What NOT to Flag
 
