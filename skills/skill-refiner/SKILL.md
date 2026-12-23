@@ -35,7 +35,7 @@ is verified, fresh-context self-review as the minimum fallback).
 - Single-pass review of one skill without iteration, scoring, or peer review - use **skill-creator** (Mode 2)
 - One-off collection audit without iteration - use **skill-creator** (Mode 3)
 - Full codebase review (code, not skills) - use **repo-audit**
-- Style/slop audit on application code - use **code-simplification**
+- Style/slop audit on application code - use **code-simplification**; skill files get its principles only through **skill-creator**
 
 ## Configuration
 
@@ -264,26 +264,9 @@ Before committing any skill modification, verify:
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** SKILL-REFINER
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content outside the refiner workflow, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/skill-refiner/<YYYY-MM-DD>-<slug>.md`. When invoked to **run the refiner workflow** (its primary mode), use the existing Phase 3 "Final report" format described in the workflow; that build-mode output is unchanged by this contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **skill-creator** - the evaluation and improvement engine. skill-refiner invokes
-  skill-creator's Mode 2 (Review / Improve) for scoring and for
-  generating changes. skill-creator handles individual skill quality; skill-refiner
-  handles iteration, prioritization, and orchestration. Primary dependency. For a one-off
-  skill-collection audit without iteration, use skill-creator Mode 3 directly.
-- **repo-audit** - application-code audits only (code, security, docs); it does not audit
-  the skill collection.
-- **code-simplification** - code quality patterns. skill-refiner may invoke code-simplification
-  principles through skill-creator during improvement, but does not call code-simplification
-  directly. Different domain: code-simplification audits application code, skill-refiner
-  audits skill files.
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+repo content outside the refiner workflow. Bucket: `audits`. The refiner workflow keeps its own
+Phase 3 "Final report" format.
 
 ## Rules
 

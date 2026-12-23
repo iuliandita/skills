@@ -48,10 +48,11 @@ This skill covers these domains depending on context:
 - Provisioning managed databases (RDS, Cloud SQL, Atlas) via IaC - use **terraform**
 - Docker Compose for database containers - use **docker**
 - Database-related Ansible playbooks and roles - use **ansible**
-- Application-level database bugs (N+1, transaction misuse, ORM pitfalls) - use **code-review**
+- Application-level database bugs (N+1, transaction misuse, NULL handling, type coercion, ORM pitfalls) - use **code-review**
 - SQL injection detection, connection string secrets in code - use **security-audit**
-- CI/CD pipelines that run migrations - use **ci-cd**
-- Cross-service telemetry pipelines, dashboards, alert routing, or SLOs - use **observability**
+- CI/CD pipelines that run migrations, including gating and rollback automation - use **ci-cd**
+- Cross-service telemetry pipelines, dashboards, alert routing, or SLOs - use **observability**; database-native metrics, engine health, and query diagnosis stay here
+- Broker delivery contracts, retries, dead letters, ordering, and replay - use **backend-api**; Redis/Valkey engine configuration and stream data safety stay here
 - Other non-relational engines (Cassandra, DynamoDB, ClickHouse, etc.) - use the relevant platform skill or general guidance
 
 ---
@@ -253,26 +254,8 @@ config, or production change. Its CVE patch floors are minimums; for current rel
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** DATABASES
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/databases/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **code-review** - has a `databases.md` reference for application-level database **bug patterns** (transaction misuse, NULL handling, ORM N+1, type coercion). This skill covers engine configuration and operations; code-review covers how the application uses the database.
-- **security-audit** - for SQL injection detection and credential scanning in application code
-- **kubernetes** - for deploying databases on K8s (StatefulSets, operators, PVCs)
-- **terraform** - for provisioning managed databases (RDS, Cloud SQL, Atlas)
-- **docker** - for database containers in Docker Compose
-- **ansible** - for database server configuration management
-- **ci-cd** - for CI/CD pipelines that run migrations (schema execution in CI, migration gating, rollback automation)
-- **observability** - for cross-service telemetry pipelines, dashboards, alert routing, and SLOs.
-  This skill owns database-native metrics, engine health, and query diagnosis.
-- **backend-api** - broker delivery contracts, retries, dead letters, ordering, and replay. This
-  skill owns Redis/Valkey engine configuration and stream data safety.
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+repo content; answer questions, teach, and create new content without it. Bucket: `audits`.
 
 ---
 

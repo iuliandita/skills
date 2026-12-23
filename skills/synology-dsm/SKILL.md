@@ -45,16 +45,21 @@ Verify the actual build before quoting any of this: `cat /etc.defaults/VERSION`.
 ## When NOT to use
 
 - Generic Linux administration on a normal distro - use **debian-ubuntu**, **arch-linux**,
-  **rhel-fedora**, **nixos**
+  **rhel-fedora**, **nixos**. DSM 7 is Debian-derived, but its package manager and config
+  regeneration do not behave like apt
 - Mainline btrfs on a normal Linux host - Synology's format divergences do not apply there
 - Docker Compose authoring, image builds, registry work (Container Manager runs stock Docker) -
-  use **docker** for the container content, this skill only for DSM-side paths and permissions
-- Router, VLAN, DNS, or reverse proxy design around the NAS - use **networking**
+  use **docker** for the container content, this skill only for DSM-side paths, permissions, and
+  package lifecycle
+- Router, VLAN, DNS, VPN, or reverse proxy design around the NAS - use **networking**; the
+  appliance's own interfaces stay here
 - OPNsense/pfSense appliances - use **opnsense-pfsense**
 - Kubernetes storage that happens to point at a Synology CSI target - use **kubernetes**
-- Application security review or dependency scanning - use **security-audit**
+- Application security review or dependency scanning - use **security-audit**; appliance
+  hardening and DSM-specific exposure stay here
 - Localizing a live outage across an unknown stack - use **debug-triage** first, then come back here
-- Proxmox, libvirt, or generic hypervisor work - use **virtualization**
+- Proxmox, libvirt, or generic hypervisor work - use **virtualization**; the DSM
+  Virtual Machine Manager package stays here
 
 ## AI Self-Check
 
@@ -308,30 +313,9 @@ Restore representative files and application data to a separate destination, nev
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** SYNOLOGY-DSM
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** an existing
-  system (health review, recovery post-mortem, hardening audit), emit the full contract and
-  write the deliverable to `docs/local/audits/synology-dsm/<YYYY-MM-DD>-<slug>.md`. When invoked
-  to answer a question, run a routine command, or explain behavior, respond freely.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract).
-
-## Related Skills
-
-- **docker** - Container Manager on DSM is stock Docker plus a GUI. That skill owns the compose
-  file and image; this one owns `/volume1` paths, DSM permissions, and package lifecycle.
-- **networking** - DNS, VPN, reverse proxy, and VLAN work around the NAS. This skill stops at
-  the appliance's own interfaces.
-- **debug-triage** - localizes an unknown failing layer during a live incident. Use it first when
-  "the NAS is down" could be network, power, or storage; this skill takes over once it is DSM.
-- **debian-ubuntu** - DSM 7 is Debian-derived, so some package intuitions carry over, but DSM's
-  own package manager and config regeneration do not behave like apt.
-- **security-audit** - reviews application code and dependencies. This skill covers appliance
-  hardening and DSM-specific exposure.
-- **virtualization** - Virtual Machine Manager on DSM runs QEMU/KVM underneath; that skill covers
-  the guest and hypervisor concepts, this one the DSM package around them.
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve an
+existing system (health review, recovery post-mortem, hardening audit); answer questions, run
+routine commands, and explain behavior without it. Bucket: `audits`.
 
 ## Rules
 

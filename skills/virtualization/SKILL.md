@@ -37,8 +37,8 @@ in that file). Do not restate version numbers here.
 ## When NOT to use
 
 - Kubernetes manifests, Helm charts, container orchestration (use **kubernetes**)
-- General Terraform/OpenTofu HCL patterns, state, modules (use **terraform**)
-- Network config not hypervisor-specific: DNS, VPNs, reverse proxies (use **networking**)
+- General Terraform/OpenTofu HCL patterns, state, modules (use **terraform**); bpg/proxmox provider patterns stay here
+- Network config not hypervisor-specific: DNS, VPNs, reverse proxies, nftables (use **networking**); VM bridges, VLANs, and virtio-net stay here
 - Ansible playbooks and configuration management (use **ansible**)
 - Docker/container image optimization (use **docker**)
 - OPNsense/pfSense firewall management (use **opnsense-pfsense**)
@@ -341,27 +341,8 @@ but non-trivial for large estates.
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** VIRTUALIZATION
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/virtualization/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **terraform** - owns HCL patterns, module design, state management. This skill owns
-  Proxmox-specific provider patterns (bpg/proxmox lifecycle rules, cloud-init interface,
-  disk resize workarounds). Use terraform for general IaC; this skill for Proxmox-specific
-  Terraform.
-- **kubernetes** - for container orchestration running on top of VMs. This skill provisions
-  the VM infrastructure; kubernetes manages what runs inside the cluster.
-- **networking** - for network config not specific to hypervisors (DNS, VPNs, reverse
-  proxies, nftables). This skill covers VM networking (bridges, VLANs, virtio-net).
-- **ansible** - for day-2 configuration of VMs after provisioning. This skill creates the
-  VM; ansible configures what runs on it.
-- **docker** - for container image optimization. This skill manages VMs that may host
-  Docker/container workloads.
+Follow `references/output-contract.md` when asked to analyze, review, audit, or improve existing
+repo content; answer questions, teach, and create new content without it. Bucket: `audits`.
 
 ---
 
