@@ -376,9 +376,8 @@ Rephrase the user query to improve retrieval coverage:
 def expand_query(original_query: str) -> list[str]:
     """Generate alternative phrasings for better retrieval coverage."""
     response = client.messages.create(
-        model="claude-sonnet-5-5",
-        max_tokens=256,
-        thinking={"type": "between_tools"},
+        model="claude-sonnet-5-6",
+        max_tokens=1280,  # 256 for the queries plus room for thinking, which is always on
         output_config={"effort": "low"},
         messages=[{
             "role": "user",
@@ -537,7 +536,7 @@ def ask(question: str) -> str:
     if not context:
         return "No relevant documents found."
     response = client.messages.create(
-        model="claude-sonnet-5-5",
+        model="claude-sonnet-5-6",
         max_tokens=4096,
         messages=[{"role": "user", "content": (
             f"Answer based on these documents:\n\n"

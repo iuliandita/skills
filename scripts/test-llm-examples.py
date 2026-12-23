@@ -107,9 +107,13 @@ def check_anthropic_structured() -> None:
     assert namespace["data"]["name"] == "Ada"
     assert len(namespace["_validations"]) == 1
     request = calls[0]
-    assert request["model"] == "claude-sonnet-5-5"
+    assert request["model"] == "claude-sonnet-5-6"
     check_schema(request["output_config"]["format"]["schema"])
-    for stop in ("refusal", "max_tokens"):
+    assert "thinking" not in request
+    split = [block("text", text='{"name":'), block("text", text=value)]
+    namespace, _ = run(source, types.SimpleNamespace(stop_reason="end_turn", content=split))
+    assert namespace["data"]["name"] == "Ada"
+    for stop in ("refusal", "max_tokens", "schema_enforcement_failed"):
         rejects(source, types.SimpleNamespace(stop_reason=stop, content=response.content))
     for content in ([block("thinking")], [block("text", text="invalid JSON")]):
         rejects(source, types.SimpleNamespace(stop_reason="end_turn", content=content))
@@ -122,12 +126,12 @@ def check_anthropic_structured() -> None:
     assert namespace["data"] == tool.input
     assert len(namespace["_validations"]) == 1
     request = calls[0]
-    assert request["model"] == "claude-sonnet-5-5"
+    assert request["model"] == "claude-sonnet-5-6"
     assert request["tool_choice"] == {"type": "auto"}
     assert request["tools"][0]["strict"] is True
     check_schema(request["tools"][0]["input_schema"])
     wrong_tool = block("tool_use", name="other_tool", input=tool.input)
-    for stop, content in [("end_turn", [block("text", text="No tool")]), ("refusal", []), ("max_tokens", [tool]), ("tool_use", [wrong_tool]), ("tool_use", [tool, tool])]:
+    for stop, content in [("end_turn", [block("text", text="No tool")]), ("refusal", []), ("max_tokens", [tool]), ("schema_enforcement_failed", [tool]), ("tool_use", [wrong_tool]), ("tool_use", [tool, tool])]:
         rejects(strict, types.SimpleNamespace(stop_reason=stop, content=content))
 
 

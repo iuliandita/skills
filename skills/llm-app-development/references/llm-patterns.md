@@ -31,7 +31,7 @@ client = anthropic.Anthropic()
 async_client = anthropic.AsyncAnthropic()
 
 response = client.messages.create(
-    model="claude-sonnet-5-5",
+    model="claude-sonnet-5-6",
     max_tokens=4096,  # covers adaptive thinking plus the reply
     system="You are a helpful assistant.",
     messages=[{"role": "user", "content": "Hello"}],
@@ -52,7 +52,7 @@ import Anthropic from "@anthropic-ai/sdk";
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY
 
 const response = await client.messages.create({
-  model: "claude-sonnet-5-5",
+  model: "claude-sonnet-5-6",
   max_tokens: 4096,
   messages: [{ role: "user", content: "Hello" }],
 });
@@ -84,19 +84,20 @@ print(response.output_text)
 
 Use `AsyncOpenAI` and await requests in async handlers. The output budget includes reasoning;
 handle incomplete responses rather than treating empty text as success. See the
-[GPT-6.1 Sol migration checklist](versions.md#gpt-61-sol-migration) before adapting
-older examples. Use Responses for tools; GPT-6.1 Sol's Chat Completions support has no tools.
-Escalate to Astra only when Sol falls short on measured task quality; check its
-[migration checklist](versions.md#astra-migration) and account access first.
+[GPT-6 family migration notes](versions.md#gpt-6-family-migration) before adapting
+older examples. Use Responses for tools; GPT-6.2 Sol's Chat Completions support has no tools.
+Escalate to `gpt-6.3-astra` only when Sol falls short on measured task quality.
 
 ### Vercel AI SDK (TypeScript)
+
+Use `@ai-sdk/anthropic` 4.0.127 or later, the first release that knows the Claude 5.6 models.
 
 ```typescript
 import { generateText } from "ai";
 import { anthropic } from "@ai-sdk/anthropic";
 
 const { text } = await generateText({
-  model: anthropic("claude-sonnet-5-5"),
+  model: anthropic("claude-sonnet-5-6"),
   prompt: "Hello",
   maxOutputTokens: 4096,
 });
@@ -116,7 +117,7 @@ const { text } = await generateText({
 
 ```python
 with client.messages.stream(
-    model="claude-sonnet-5-5",
+    model="claude-sonnet-5-6",
     max_tokens=4096,
     messages=[{"role": "user", "content": prompt}],
 ) as stream:
@@ -132,7 +133,7 @@ print(f"\nTokens: {final_message.usage.input_tokens} in, {final_message.usage.ou
 
 ```typescript
 const stream = client.messages.stream({
-  model: "claude-sonnet-5-5",
+  model: "claude-sonnet-5-6",
   max_tokens: 4096,
   messages: [{ role: "user", content: prompt }],
 });
@@ -146,11 +147,11 @@ for await (const event of stream) {
 const finalMessage = await stream.finalMessage();
 ```
 
-These examples stream final text. In Sonnet 5.5 tool loops, longer progress notes arrive in
-`thinking` blocks and are empty by default. With adaptive thinking, use `display: "updates"`
-and the `thinking-display-updates-2026-08-18` beta header to render progress; `between_tools`
-returns those summaries without a `display` field. See the
-[migration guide](https://platform.claude.com/docs/en/models/sonnet-5-5/migration-guide#text-between-tool-calls).
+These examples stream final text. In Sonnet 5.6 tool loops, longer progress notes arrive in
+`thinking` blocks and are empty by default. To render them, use `thinking.display: "updates"` with
+the `thinking-display-updates-2026-08-18` beta header. Reasoning summaries arrive only after the
+thinking ends, so show your own indicator. See
+[progress updates](https://platform.claude.com/docs/en/build-with-claude/thinking/progress-updates).
 
 ### OpenAI streaming (Python)
 
@@ -185,7 +186,7 @@ export async function POST(req: Request) {
   const { prompt } = await req.json();
 
   const stream = client.messages.stream({
-    model: "claude-sonnet-5-5",
+    model: "claude-sonnet-5-6",
     max_tokens: 4096,
     messages: [{ role: "user", content: prompt }],
   });
@@ -205,9 +206,10 @@ export async function POST(req: Request) {
 
 Use JSON outputs (`output_config.format`) for a validated response body, and strict tools
 when the model needs to call tools. Both use a
-[JSON Schema subset](https://platform.claude.com/docs/en/build-with-claude/structured-outputs#json-schema-limitations):
+[JSON Schema subset](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/schema-rules#json-schema-limitations):
 objects require `additionalProperties: false`; raw schemas cannot use numerical bounds or
-`maxItems`. Keep those constraints in application validation rather than removing them.
+`maxItems`. Keep those constraints in application validation rather than removing them. Allow
+`null` for a required value the source may lack, or the model can invent one.
 
 ```python
 from copy import deepcopy
@@ -234,33 +236,32 @@ APPLICATION_SCHEMA["properties"]["age"].update(minimum=0, maximum=150)
 APPLICATION_SCHEMA["properties"]["topics"]["maxItems"] = 10
 
 response = client.messages.create(
-    model="claude-sonnet-5-5",
+    model="claude-sonnet-5-6",
     max_tokens=4096,
     messages=[{"role": "user", "content": f"Extract info from: {text}"}],
     output_config={"format": {"type": "json_schema", "schema": WIRE_SCHEMA}},
 )
 if response.stop_reason != "end_turn":
     raise RuntimeError(f"incomplete structured output: {response.stop_reason}")
-text_output = "".join(b.text for b in response.content if b.type == "text")
-if not text_output.strip():
+text_blocks = [b.text for b in response.content if b.type == "text"]
+if not text_blocks or not text_blocks[-1].strip():
     raise RuntimeError("structured output returned no text")
-data = json.loads(text_output)
+data = json.loads(text_blocks[-1])  # an earlier block can hold unfinished JSON
 validate(data, APPLICATION_SCHEMA, format_checker=FormatChecker())
 ```
 
 This example needs `jsonschema`. Validation failures must reach the application's error or
-retry policy. For reasoning-heavy JSON tasks, use adaptive thinking at `high` effort with an
-instruction to think first, or evaluate `xhigh`; `between_tools` does no up-front thinking
-without tools. Never accept a `max_tokens` response even if its text is valid JSON. See
-[Sonnet 5.5 prompting guidance](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5#reasoning-tasks-with-json-output).
+retry policy. Accept JSON only at `end_turn`: a `max_tokens` response can look valid, and
+`schema_enforcement_failed` means a schema mismatch; discard it and bound retries. See
+[schema failures](https://platform.claude.com/docs/en/build-with-claude/structured-outputs/troubleshooting#schema-enforcement-failed).
 
-Strict tool use reuses the schemas and validator above. Sonnet 5.5 rejects forced `any`/`tool`
+Strict tool use reuses the schemas and validator above. Sonnet 5.6 rejects forced `any`/`tool`
 choices; use `auto` and say when the tool applies. `strict` constrains tool input, but doesn't
 guarantee a call. Handle a text-only reply explicitly. For extraction alone, prefer JSON outputs.
 
 ```python
 response = client.messages.create(
-    model="claude-sonnet-5-5",
+    model="claude-sonnet-5-6",
     max_tokens=4096,
     tools=[{
         "name": "extract_info",
@@ -327,7 +328,7 @@ import { anthropic } from "@ai-sdk/anthropic";
 import { z } from "zod";
 
 const { output } = await generateText({
-  model: anthropic("claude-sonnet-5-5"),
+  model: anthropic("claude-sonnet-5-6"),
   output: Output.object({
     schema: z.object({
       name: z.string(),
@@ -369,7 +370,7 @@ for _ in range(MAX_ITERS):
     if spent + reserved > BUDGET_USD:
         raise RuntimeError("agent budget would be exceeded")
     response = client.messages.create(
-        model="claude-sonnet-5-5",
+        model="claude-sonnet-5-6",
         max_tokens=16000,  # thinking and tool calls share this cap
         tools=tools,
         messages=messages,
@@ -428,9 +429,9 @@ else:
 For multi-turn conversations, manage the message history carefully:
 
 This text-only example drops prior thinking. Tool loops retain signed thinking blocks and
-must keep their earlier history, system prompt, and tools unchanged when replaying them on
-Sonnet 5.5. Use append-only updates or documented compaction/binding controls rather than
-applying this summary replacement to tool histories. See
+must keep their earlier history, system prompt, and tools unchanged when replaying them; on
+Sonnet 5.6 an edit returns 400 by default. Use append-only updates or documented compaction,
+not this summary replacement, for tool histories. See
 [preserved thinking](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking).
 
 ```python
@@ -445,7 +446,7 @@ class Conversation:
         self._maybe_summarize()
 
         response = client.messages.create(
-            model="claude-sonnet-5-5",
+            model="claude-sonnet-5-6",
             system=self.system,
             max_tokens=4096,
             messages=self.messages,
@@ -473,12 +474,12 @@ class Conversation:
 
 For repeated system prompts or large static contexts, use prompt caching to reduce costs:
 
-Sonnet 5.5 requires at least 512 cacheable tokens. Per million tokens, cache reads cost $0.20,
+Sonnet 5.6 requires at least 512 cacheable tokens. Per million tokens, cache reads cost $0.10,
 5-minute writes $2.50, and 1-hour writes $4; the default TTL is 5 minutes and cache hits refresh it.
 
 ```python
 response = client.messages.create(
-    model="claude-sonnet-5-5",
+    model="claude-sonnet-5-6",
     max_tokens=4096,
     system=[
         {
@@ -525,7 +526,7 @@ def call_with_retry(fn, max_retries=3):
             time.sleep(delay)
 
 response = call_with_retry(lambda: client.messages.create(
-    model="claude-sonnet-5-5", max_tokens=1024,
+    model="claude-sonnet-5-6", max_tokens=1024,
     messages=[{"role": "user", "content": "..."}],
 ))
 ```
@@ -550,12 +551,11 @@ response = call_with_retry(lambda: client.messages.create(
 
 - **Prompt caching**: mark static content with `cache_control` for discounted cache reads on
   repeated prefixes. TTL is 5 minutes, refreshed on each cache hit.
-- **Thinking**: current models use adaptive thinking (on by default on Sonnet 5.5 and Haiku 5.5,
-  always on for Opus 5.5 and Fable 5.1). Control depth with `output_config={"effort": ...}`;
+- **Thinking**: current models use adaptive thinking (always on for Opus 5.6, Sonnet 5.6, and Fable 5.1,
+  on by default on Haiku 5.5). Control depth with `output_config={"effort": ...}`;
   manual `budget_tokens` returns 400 on these models. Only the retiring Haiku 4.5 still uses it.
   On Haiku 5.5, `thinking: {"type": "disabled"}` works at `high` effort or below.
-  On Sonnet 5.5, replace `disabled` with `between_tools` at `high` effort or below; use adaptive
-  thinking for `xhigh`/`max` or per-message effort changes.
+  On Opus 5.6 and Sonnet 5.6, replace `disabled` or `between_tools` with `low` effort.
 - **Batch API**: submit up to 100k requests for 50% cost reduction, results within 24 hours.
   Good for evals and data processing.
 - **Citations**: Claude can return source citations when given documents in the prompt.
