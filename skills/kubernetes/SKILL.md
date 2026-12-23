@@ -166,6 +166,10 @@ Read `references/manifest-templates.md` for complete, copy-pasteable YAML templa
 - `app.kubernetes.io/component` - role (frontend, backend, database)
 - `app.kubernetes.io/part-of` - parent system
 
+**Named ports**: a container port name is an IANA service name of up to 15 characters.
+A Service port's `name` is a DNS label of up to 63 characters. A string `targetPort`
+references the container port and follows its 15-character limit.
+
 **External access** (new clusters must use Gateway API, not legacy Ingress):
 - **Gateway API** `HTTPRoute` (GA v1.5): role-oriented, expressive routing, no annotation hell. Ingress-NGINX retired March 2026; migrate to a maintained controller. Later [CVE-2026-4342](https://github.com/kubernetes/kubernetes/issues/137893) permits configuration injection and controller code execution; affected branch versions are before 1.13.9 / 1.14.5 / 1.15.1 respectively. Those fixes do not restore ongoing support.
 - **ClusterIP** (default): internal-only

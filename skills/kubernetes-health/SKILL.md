@@ -1,7 +1,7 @@
 ---
 name: kubernetes-health
 description: >
-  Read-only live cluster health check: nodes, pods, events, storage, networking, GitOps sync. Use for "is the cluster healthy" or post-upgrade checks.
+  Live Kubernetes cluster health check, read-only: nodes, pods, events, storage, networking, GitOps sync. Use for "is the cluster healthy" or post-upgrade checks.
 license: MIT
 compatibility: "Requires kubectl; jq for the event-window check. Optional: helm, openssl, dig, ssh"
 metadata:

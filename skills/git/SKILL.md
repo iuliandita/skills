@@ -181,10 +181,10 @@ Message guidelines:
 (especially solo projects) work directly on `main` by preference. The default here assumes
 collaborative development with review. Adapt to the project's actual workflow.
 
-Read `references/forge-workflows.md` for forge-specific PR/MR creation
-patterns (GitHub `gh pr create`, GitLab `glab mr create`, Forgejo `fj pr create` or web UI/API).
-Detect the forge CLI first (`command -v gh`, `glab`, or `fj`); if it is missing, use the install
-table or the REST API fallback in that reference.
+Identify the forge from the selected PR/MR target remote with `git remote get-url <remote>`.
+Resolve SSH aliases and confirm ambiguous self-hosted forges from repository configuration
+or the remote's web UI. Then check for the matching CLI (`gh`, `glab`, or `fj`). See
+`references/forge-workflows.md` for forge-specific commands and web/API fallbacks.
 
 Select verification from the diff and repository policy. Opening a PR does not by itself
 justify a full build, integration suite, or release pipeline. Run affected checks and
@@ -195,18 +195,25 @@ bypassing checks or repeatedly dispatching the full pipeline.
 General flow:
 1. **Create feature branch**: `git checkout -b type/short-description` (e.g., `feat/user-search`, `fix/auth-bypass`). Keep branch names lowercase, hyphenated, prefixed with type.
 2. **Make changes**: commit early, commit often. Each commit should be a logical unit.
-3. **Rebase onto base**: `git fetch origin && git rebase origin/main` (or whatever the base branch is). Resolve conflicts: look for `<<<<<<<`, `=======`, `>>>>>>>` markers, keep the correct content from both sides (often both additions belong), then `git add` and `git rebase --continue`. After resolving conflicts in dependency files (`package.json`, `Cargo.toml`, `go.mod`, etc.), re-run the package manager to regenerate the lock file. Never merge the base into the feature branch. For merge strategy guidance, see `references/forge-workflows.md`.
+3. **Rebase onto base**: `git fetch <target-remote>`, then `git rebase <target-remote>/<base>`. Resolve conflicts: look for `<<<<<<<`, `=======`, `>>>>>>>` markers, keep the correct content from both sides (often both additions belong), then `git add` and `git rebase --continue`. After resolving conflicts in dependency files (`package.json`, `Cargo.toml`, `go.mod`, etc.), re-run the package manager to regenerate the lock file. Never merge the base into the feature branch. For merge strategy guidance, see `references/forge-workflows.md`.
 
    **Dependency file conflicts** (`package.json`, `go.mod`, `pyproject.toml`): keep additions from both branches; when the same dependency has conflicting version pins, reconcile both branches' constraints and intent, then let the package manager resolve a compatible version and validate the affected behavior. Never hand-edit the lock file - always regenerate it by running the package manager (`npm install`, `go mod tidy`, `uv sync`, etc.) after resolving the manifest conflict. Do not use `--ours` or `--theirs` for dependency manifest conflicts - these silently drop one branch's additions.
-4. **Push**: `git push -u origin feat/short-description`. Then verify the remote actually
+4. **Push**: `git push -u <push-remote> feat/short-description`. Then verify the remote actually
    advanced: compare `git rev-parse HEAD` with the forge PR/MR head SHA (`gh pr view ...`,
    `glab mr view ...`, or forge API). Do not rely on a terse or aliased push wrapper alone.
    If upstream tracking is missing or odd, push the exact refspec explicitly and re-check the
    PR/MR head before claiming the update landed.
-5. **Create PR/MR**: with a clear title (under 70 chars), body with summary + test plan.
+5. **Create PR/MR**: target the selected repository and base branch with its forge CLI or web UI.
+   Use a clear title under 70 characters and a short body covering the change and verification.
 6. **Review cycle**: address feedback with follow-up commits by default. Rebase and push with `--force-with-lease` only on a private feature branch after explicit user confirmation and a fresh fetch. Never rewrite a shared branch.
 7. **Merge**: squash-merge for clean history (default), or rebase-merge if commit history is meaningful.
-8. **Cleanup**: delete the remote branch after merge. `git branch -d feat/short-description` locally.
+8. **Cleanup after merge**: use the target remote's default branch from
+   `git ls-remote --symref <target-remote> HEAD`, subject to repository rules. With a clean
+   checkout and that local branch available in this worktree, fetch the target remote.
+   Verify the local default is an ancestor of its remote-tracking branch before switching
+   to it and running `git merge --ff-only <target-remote>/<default>`. Leave dirty, divergent,
+   or unavailable checkouts alone. Delete branches only as repository policy allows and
+   use `git branch -d <feature>` for local cleanup when Git can verify it was merged.
 
 Branch naming convention:
 - `feat/description` - new features
