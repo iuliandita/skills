@@ -644,7 +644,7 @@ requests, symptoms, or error text a user would actually type, then a short exclu
 neighbor is easy to confuse. A terse list of distinctive terms beats full sentences; do not
 restate the body, which the agent reads once the skill is chosen. Every entry shares the host's
 catalog budget (Claude Code: about 1% of the context window, dropping whole descriptions when
-over), so length costs every session. The opening should still choose the skill when a host
+over), so length costs every session when the host includes descriptions. The opening should still choose the skill when a host
 shortens the description.
 
 ```text
