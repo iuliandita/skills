@@ -40,10 +40,10 @@ choosing dependencies or using an unfamiliar API; do not migrate frameworks for 
 - Code duplication, invented APIs, or over-abstraction - use **code-simplification**
 - Prose review outside the interface - use **anti-ai-prose**
 - Backend API design - use **backend-api**
-- Localization catalogs and translation coverage - use **i18n-localization**
+- Localization catalogs, translation coverage, and locale-specific formatting - use **i18n-localization**
 - Test strategy and automated test authoring - use **testing**. This skill owns rendered
   visual inspection and the UI behaviors that need verification
-- Product strategy or architecture decisions - use **plan-review**
+- Product strategy, business-model, or architecture decisions - use **plan-review**
 
 ## AI Self-Check
 

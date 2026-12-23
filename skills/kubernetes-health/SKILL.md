@@ -26,8 +26,8 @@ Local users may add ignored protected overlays for aliases and environment-speci
 
 ## When NOT to use
 
-- Writing or reviewing Kubernetes manifests - use **kubernetes**
-- Writing Helm charts, Kustomize overlays, or IaC, or changing infrastructure state - use **kubernetes** or **terraform**
+- Writing or reviewing Kubernetes manifests, Helm charts, Kustomize overlays, or GitOps config - use **kubernetes**; live reconciliation checks stay here
+- Writing IaC or changing infrastructure state - use **terraform**
 - Changing resources, restarting pods, deleting objects, or applying fixes - ask for explicit escalation
 - Debugging one application deeply after the broad sweep identifies it - use the relevant domain skill
 - Debugging DNS, routing, proxies, VPNs, or Linux networking - use **networking**

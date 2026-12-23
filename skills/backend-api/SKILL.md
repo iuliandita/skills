@@ -49,7 +49,7 @@ This skill works across these concerns:
 - Writing or debugging automated tests - use **testing**
 - Deployment, containers, gateways, reverse proxies, TLS termination, ingress, or cluster config - use **docker**, **kubernetes**, or **networking**
 - CI/CD pipeline design for API delivery - use **ci-cd**
-- MCP-specific HTTP servers and tool handlers - use **mcp**
+- MCP-specific HTTP servers, authorization, and tool handlers - use **mcp**
 
 ---
 

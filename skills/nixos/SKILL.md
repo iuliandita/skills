@@ -66,7 +66,7 @@ in that file). Do not restate version numbers here.
 - Hosts of those families where Nix is only a side tool or user-level package manager - use that distro's skill
 - Kali Linux and offensive-tool distros - use **debian-ubuntu**; Nix inside Kali stays here
 - Shell syntax, quoting, or portability outside Nix expressions - use **shell-scripting**
-- Docker, Podman, image builds, or container runtime issues - use **docker**; building images with `dockerTools` stays here
+- Docker, Podman, image builds, or container runtime issues - use **docker**
 - Kubernetes cluster or manifest work - use **kubernetes**
 - Fleet-wide non-Nix Linux configuration via playbooks - use **ansible**
 - Terraform or OpenTofu infrastructure code - use **terraform**; NixOS guests on that infrastructure stay here

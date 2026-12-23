@@ -115,7 +115,7 @@ Work outside-in along the request path. Each layer is owned by a domain skill fo
 | DNS resolution | NXDOMAIN, wrong IP, intermittent name failures | **networking** |
 | Network / routing (L3-L4) | timeouts, no route, connection refused | **networking** |
 | TLS / certificates | cert expired, SAN mismatch, handshake failure | **networking** (or the distro/appliance skill) |
-| Load balancer / ingress | 502 (upstream sent an invalid/no reply), 503 (no healthy backend), 504 (upstream timed out) | **kubernetes** (ingress/Gateway) or **opnsense-pfsense** |
+| Load balancer / ingress | 502 (upstream sent an invalid/no reply), 503 (no healthy backend), 504 (upstream timed out) | **networking** (standalone proxy), **kubernetes** (ingress/Gateway), or **opnsense-pfsense** |
 | Service / pod | CrashLoopBackOff, OOMKilled, readiness failing | **kubernetes**, then **kubernetes-health** for the broad sweep |
 | App runtime | 500s, exceptions, deadlocks in one component | known-component mode and the language/domain skill |
 | Database/cache | slow queries, connection pool exhaustion, eviction | **databases** |
