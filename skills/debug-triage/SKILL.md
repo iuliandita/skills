@@ -1,7 +1,7 @@
 ---
 name: debug-triage
 description: >
-  Find the failing layer in an outage or post-deploy break, debug to root cause, profile slow code. Use for "it's down", 502s, timeouts, latency spikes.
+  Debug outages and post-deploy breaks: find the failing layer and root cause, profile slow code. Use for "it's down", 502s, timeouts, latency spikes.
 license: MIT
 compatibility: "Optional, stack-dependent: kubectl, dig, curl, openssl, ss, journalctl, pg_isready, jq"
 metadata:
