@@ -31,7 +31,7 @@ means two sets of webhooks, two runners, double the secret surface.
 
 ## Forgejo Actions patterns
 
-Forgejo workflow templates and operations. The key-differences table lives in `SKILL.md`.
+Forgejo workflow templates and operations. The key-differences table is under "Key differences from GitHub Actions" below.
 
 ### Forgejo workflow template
 
@@ -172,8 +172,8 @@ jobs:
 ## Gitea Actions
 
 Same `act`-based engine as Forgejo Actions, same GitHub Actions syntax subset, same SHA
-pinning and action resolution concerns. All Forgejo Actions guidance (the `SKILL.md` key-differences
-table and the Forgejo Actions patterns section above) applies, with these differences:
+pinning and action resolution concerns. All Forgejo Actions guidance (the key-differences table below
+and the Forgejo Actions patterns section above) applies, with these differences:
 
 | Aspect | Forgejo Actions | Gitea Actions |
 |--------|-----------------|---------------|
@@ -393,7 +393,7 @@ the YAML is related but not drop-in compatible.
 
 ## Cross-references
 
-- Forgejo Actions patterns (same engine, mostly transferable): Forgejo Actions patterns section above and the `SKILL.md` key-differences table
+- Forgejo Actions patterns (same engine, mostly transferable): Forgejo Actions patterns section above and the key-differences table below
 - GitHub Actions supply chain hardening: `references/github-actions.md`
 - Supply chain incident patterns: `references/supply-chain.md`
 
