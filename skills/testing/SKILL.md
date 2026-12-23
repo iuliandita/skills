@@ -13,20 +13,18 @@ metadata:
 
 # Testing: Write Tests That Catch Real Bugs
 
-Write, structure, and maintain tests across unit, integration, E2E, accessibility, and performance layers. The goal is tests that catch regressions, document behavior, and run fast in CI - not tests that exist to inflate coverage numbers.
+The goal is tests that catch regressions, document behavior, and run fast in CI - not tests that exist to inflate coverage numbers.
 
 **Target versions**: see `references/versions.md` (verified per the receipt date
 in that file). Do not restate version numbers here.
 
 ## When to use
 
-- Writing new tests (unit, integration, E2E, accessibility, performance)
+- Writing unit, integration, E2E, accessibility, visual regression, or performance tests
 - Debugging flaky or failing tests
-- Designing test architecture for a project (fixture strategies, factory patterns, test data)
-- Setting up test infrastructure in CI (parallelization, sharding, coverage gates)
-- Choosing testing tools or migrating between test frameworks
 - Choosing the smallest test set that protects a change
-- Adding accessibility or visual regression tests to an existing suite
+- Designing fixtures, factories, and test data
+- Choosing or migrating test frameworks, and setting up test runners, sharding, and coverage gates in CI
 
 ## When NOT to use
 
@@ -34,14 +32,12 @@ in that file). Do not restate version numbers here.
 - Broker acknowledgement, redelivery, dead-letter, or replay semantics - use **backend-api**.
 - Reviewing existing test quality or correctness as part of a code review - use **code-review**
 - Security-specific testing (penetration testing, OWASP checks) - use **security-audit**
-- Cleaning up verbose/sloppy test code - use **code-simplification**
-- Ad-hoc web browsing, scraping, or page interaction outside of tests - use the host's browsing tools
-- CI/CD pipeline architecture (test jobs run inside pipelines, but pipeline design is ci-cd's domain) - use **ci-cd**
-- Database testing patterns at the engine level - use **databases**
-- Writing or refining LLM prompts (use **prompt-generator**)
-- Infrastructure or configuration validation outside tests (use **terraform**, **ansible**, or **kubernetes**)
-- AI/ML model evaluation or LLM output scoring - use **llm-app-development**
-- Infrastructure-level load or chaos testing beyond application tests (use **kubernetes** for cluster-level chaos, or **ci-cd** for pipeline-integrated load test orchestration)
+- Cleaning up verbose/sloppy test code that works - use **code-simplification**
+- Pipeline structure around the test jobs, including pipeline-integrated load tests - use **ci-cd**
+- Database testing at the engine level - use **databases**; transactions, fixtures, and test data in application tests stay here
+- AI/ML model evaluation or LLM output scoring - use **llm-app-development**; writing prompts - use **prompt-generator**
+- Infrastructure or configuration validation outside tests - use **terraform**, **ansible**, or **kubernetes**; cluster-level chaos and load testing - use **kubernetes**
+- Ad-hoc web browsing or scraping outside of tests - use the host's browsing tools
 
 ---
 
@@ -63,8 +59,8 @@ Size the suite to the change. This overrides any urge to test every function or 
 AI tools consistently produce the same testing mistakes. **Before returning any generated test code, verify against this list:**
 
 - [ ] Tests assert behavior, not implementation - no testing private methods or internal state
-- [ ] Each test has exactly one reason to fail (single assertion concept, not single `assert` call); distinct inputs of the same behavior go in one parametrized test, not separate tests
-- [ ] Test count is proportional to the change (see Proportionality); no near-duplicates, no tests of glue or framework behavior
+- [ ] Each test has exactly one reason to fail (single assertion concept, not single `assert` call)
+- [ ] Test count is proportional to the change (see Proportionality)
 - [ ] Test names describe the scenario and expected outcome, not the method name
 - [ ] Mocks/stubs are scoped to the test - no shared mutable mock state across tests
 - [ ] No hardcoded ports, paths, or timestamps that break on other machines or in CI
@@ -78,14 +74,6 @@ AI tools consistently produce the same testing mistakes. **Before returning any 
 - [ ] **Runner APIs current**: pytest, Vitest, Jest, Playwright, and Testing Library examples match current runner behavior
 - [ ] **Flake source identified**: retries are not used to hide nondeterminism without diagnosis
 - [ ] Cross-cutting agent hygiene applied - see `references/agent-hygiene.md`
-
----
-
-## Performance
-
-- Split fast unit tests from integration, browser, and performance suites.
-- Use fixtures and test data builders to avoid repeated expensive setup.
-- Shard or parallelize only after isolating shared state, ports, databases, and clocks.
 
 ---
 
@@ -109,34 +97,12 @@ Identify the project's existing test framework from config files (`vitest.config
 
 ### Step 2: Choose the test layer
 
-| Layer | Tests what | Speed | When to use |
-|-------|-----------|-------|-------------|
-| **Unit** | Single function/module in isolation | ms | Pure logic, utilities, data transforms, state machines |
-| **Integration** | Multiple modules, real dependencies | seconds | API handlers, database queries, service boundaries |
-| **E2E** | Full user flows through the UI | seconds-minutes | Critical paths, checkout flows, auth, onboarding |
-| **Accessibility** | WCAG compliance, screen reader compat | seconds | User-facing components/pages the change touches |
-| **Visual** | Screenshot comparison | seconds | UI components after style changes |
-| **Performance** | Load, latency, throughput | minutes | Before releases, after arch changes |
-
-**The pyramid is about where a test sits, not a quota.** Push each check to the cheapest layer that would still catch the failure; do not write tests to fill the layers. Invert it (slow E2E checks for logic a unit test covers) and CI takes 45 minutes and everyone ignores failures.
+Push each check to the cheapest layer that would still catch the failure; do not write tests to fill the layers. Unit tests fit pure logic and state machines; integration tests fit API handlers, queries, and service boundaries with real dependencies; E2E fits critical user flows only. Add accessibility checks for the user-facing pages or components the change touches, visual checks after style changes, and performance tests before releases or after architecture changes.
 
 ### Step 3: Write the test
 
-Follow the language-specific patterns below. Universal principles:
-
-**Arrange-Act-Assert** (or Given-When-Then):
-```
-// Arrange: set up test data and dependencies
-// Act: call the thing being tested
-// Assert: verify the outcome
-```
-
-**Test naming**: describe the scenario, not the function.
-```
-# Bad:  test_calculate_total
-# Good: test_calculate_total_applies_discount_when_cart_exceeds_100
-# Good: it("returns 401 when token is expired")
-```
+Structure each test as Arrange-Act-Assert (or Given-When-Then). Name it for the scenario and outcome:
+`it("returns 401 when token is expired")`, not `test_calculate_total`.
 
 ### Step 4: Validate
 
@@ -145,21 +111,13 @@ Follow the language-specific patterns below. Universal principles:
   checks only for new changes, failures, or unresolved concerns.
 - If a new test fails for a reason other than the behavior under test, fix the test or fixture and return to Step 3
 - Check coverage delta as a signal for missed behavior, not a target (see Proportionality)
-- Run in CI if possible - tests that pass locally but fail in CI are the worst kind
+- Run in CI if possible
 
 ---
 
 ## TDD Workflow
 
-Optional. Use red-green for a bug fix's regression test (see Proportionality) and for non-trivial logic where the behavior is well-defined upfront. It does not mean no code without a test or a test for every function. Skip it when exploring or prototyping.
-
-1. **Red**: write a test that fails (confirm it fails for the right reason)
-2. **Green**: write the minimum code to make the test pass (ugly is fine)
-3. **Refactor**: clean up without changing behavior (tests still pass)
-
-TDD works best for: pure functions, data transformations, state machines, API contracts, bug reproduction.
-
-TDD works poorly for: UI layout, exploratory prototyping, integration with undocumented APIs.
+Optional. Use red-green for a bug fix's regression test (see Proportionality) and for non-trivial logic where the behavior is well-defined upfront; confirm the test fails for the right reason before writing the fix. It does not mean no code without a test or a test for every function. Skip it for UI layout, prototyping, and undocumented APIs.
 
 ---
 
@@ -167,30 +125,12 @@ TDD works poorly for: UI layout, exploratory prototyping, integration with undoc
 
 Mock at boundaries, not everywhere. Over-mocking produces tests that pass while the real code is broken.
 
-| What to mock | What NOT to mock |
-|-------------|-----------------|
-| External APIs (HTTP, gRPC) | Your own pure functions |
-| Database (when unit testing) | Data transformations |
-| Time/dates, random values | Simple utility code |
-| File system (when impractical) | The module under test |
-| Third-party SDKs | Standard library functions |
+- **Mock**: external APIs (HTTP, gRPC), third-party SDKs, time and random values, the database when unit testing, the file system when real files are impractical.
+- **Do not mock**: the module under test, your own pure functions, data transformations, simple utilities, standard library functions.
 
 **Prefer fakes over mocks when possible.** An in-memory database implementation tests more real behavior than a mock that returns canned responses.
 
-**Injectable clock for TTL/time-dependent tests** - pass a clock dependency rather than calling `Date.now()` or `time.Now()` directly:
-
-```typescript
-// Production: clock = () => Date.now()
-// Test: clock = () => FIXED_TS + offset
-function isExpired(createdAt: number, ttlMs: number, clock = Date.now): boolean {
-  return clock() - createdAt > ttlMs;
-}
-// In test: advance virtual time without sleeping
-const fakeNow = vi.fn().mockReturnValue(START);
-expect(isExpired(START, 1000, fakeNow)).toBe(false);
-fakeNow.mockReturnValue(START + 1001);
-expect(isExpired(START, 1000, fakeNow)).toBe(true);
-```
+**Injectable clock for TTL/time-dependent tests** - pass a clock dependency (`isExpired(createdAt, ttlMs, clock = Date.now)`) rather than calling `Date.now()` or `time.Now()` directly, and advance it in the test without sleeping.
 
 For cached fetches, cover the observable paths (one parametrized or sequential test when they share setup):
 - Cache miss: the HTTP boundary is called once and the returned value is cached.
@@ -203,26 +143,8 @@ Read `references/language-patterns.md` for language-specific mocking idioms (Vit
 
 ## Test Data and Fixtures
 
-### Factory pattern (preferred)
-
-Build test data with sensible defaults and per-test overrides:
-
-```typescript
-// TypeScript - factory function
-function buildUser(overrides: Partial<User> = {}): User {
-  return { id: randomUUID(), name: "Test User", email: "test@example.com", ...overrides };
-}
-
-// Python - factory function
-def build_user(**overrides) -> User:
-    defaults = {"id": uuid4(), "name": "Test User", "email": "test@example.com"}
-    return User(**(defaults | overrides))
-```
-
-### Fixture rules
-
 - **Isolate per test.** Shared mutable fixtures cause order-dependent failures.
-- **Use builders/factories** over raw object literals - defaults prevent test brittleness.
+- **Use builders/factories** with sensible defaults and per-test overrides (`buildUser({ email })`) over raw object literals.
 - **Database fixtures**: use transactions that roll back after each test (pytest `db` fixture, Jest `beforeEach` with rollback). Seeded test databases beat shared staging data.
 - **File fixtures**: use temp directories (`tmp_path` in pytest, `os.MkdirTemp` in Go, `tempfile` in Rust). Clean up in teardown.
 
@@ -230,9 +152,9 @@ def build_user(**overrides) -> User:
 
 ## Accessibility Testing
 
-Catch WCAG violations automatically. Not a replacement for manual testing, but catches the mechanical stuff (missing alt text, broken ARIA, contrast ratios, keyboard traps).
+Automated scans catch mechanical WCAG violations (missing alt text, broken ARIA, contrast ratios). They do not replace manual testing.
 
-Use `@axe-core/playwright` (if missing, add it as a dev dependency with the repo's package manager: `npm install -D`, `pnpm add -D`, `yarn add -D`, or `bun add -d` `@axe-core/playwright`) - run `new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()` and assert zero violations. Scope axe scans to the pages or components the change touches, not the whole app on every change. Exclude known issues with `.exclude()` and track them as tech debt, not permanent exceptions.
+Use `@axe-core/playwright` (if missing, add it as a dev dependency with the repo's package manager) - run `new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()` and assert zero violations. Scope axe scans to the pages or components the change touches, not the whole app on every change. Exclude known issues with `.exclude()` and track them as tech debt, not permanent exceptions.
 
 Own repeatable accessibility regression checks here; use **ui-build** to repair interaction design and semantics. Record manual keyboard and screen-reader coverage separately from automated scan results.
 
@@ -242,18 +164,9 @@ Read `references/e2e-accessibility.md` for Playwright E2E patterns, visual regre
 
 ## Performance Testing
 
-Two categories: **micro-benchmarks** (is this function fast enough?) and **load tests** (does the system handle traffic?).
+**Micro-benchmarks**: `func BenchmarkX(b *testing.B)` (Go), `cargo bench` with criterion (the project's `Cargo.toml` version or the current registry release), `vitest bench` (or `tinybench` outside Vitest), `pytest-benchmark` (or `timeit` for a one-off).
 
-### Micro-benchmarks
-
-- **Go**: `func BenchmarkX(b *testing.B)` - built into the stdlib
-- **Rust**: `cargo bench` with criterion (use the project's `Cargo.toml` version or the current registry release; pins live in `references/versions.md`, not here)
-- **JS/TS**: `vitest bench` (use `tinybench` directly outside Vitest)
-- **Python**: `pytest-benchmark` (`timeit` for a one-off measurement)
-
-### Load testing (k6)
-
-Read `references/load-testing.md` for the k6 detection step and the starter script with thresholds.
+**Load tests (k6)**: read `references/load-testing.md` for the k6 detection step and the starter script with thresholds.
 
 Don't run load tests against production without explicit approval. Don't run them in CI unless you have dedicated infrastructure for it.
 
@@ -263,17 +176,20 @@ Don't run load tests against production without explicit approval. Don't run the
 
 ### Test parallelization
 
-- **Vitest/Jest**: built-in worker parallelism. Vitest uses Vite's module graph for smart test file distribution.
+Split fast unit tests from integration, browser, and performance suites. Shard or parallelize only
+after isolating shared state, ports, databases, and clocks.
+
+- **Vitest/Jest**: built-in worker parallelism.
 - **Playwright**: `--shard=1/4` for splitting across CI runners. `--workers=4` for parallel within a runner.
-- **pytest**: `pytest-xdist` with `-n auto` for CPU-based parallelism.
+- **pytest**: `pytest-xdist` with `-n auto`.
 - **Go**: `go test -parallel N` per package, `-p N` for package-level parallelism.
-- **Rust**: `cargo nextest run` for per-test process isolation and parallelism (`cargo nextest --version >/dev/null 2>&1 || echo "cargo-nextest missing: cargo install cargo-nextest"`).
+- **Rust**: `cargo nextest run` for per-test process isolation (`cargo nextest --version >/dev/null 2>&1 || echo "cargo-nextest missing: cargo install cargo-nextest"`).
 
 ### Flaky test management
 
-Flaky tests erode trust. Fix or quarantine immediately.
+Fix or quarantine immediately.
 
-1. **Identify**: track test stability over time (most CI systems have flaky test dashboards)
+1. **Identify**: track test stability over time (many CI systems have a flaky test dashboard)
 2. **Quarantine**: tag the test (for example `@flaky`) and run the tagged tests in a separate job
    that does not block merges. Do not `skip` it: a skipped test runs nowhere. Next to the tag,
    name a tracking issue or an owner for each quarantined test, so a search for the tag lists
@@ -307,50 +223,26 @@ Same position as **ci-cd**. A gate is a guard rail, not a goal (see Proportional
   `vitest --coverage --coverage.thresholds.lines=80`, `pytest --cov --cov-fail-under=80`, or
   `go test -coverprofile` + threshold script.
 
-**Minimal CI example (pytest + GitHub Actions)**:
-```yaml
-- run: pip install pytest pytest-xdist pytest-cov
-# append --cov-fail-under=<N> only when the project already gates at N
-- run: pytest -n auto --cov=src --tb=short
-```
-
 ---
 
 ## Reference Files
 
-- `references/language-patterns.md` - language-specific test patterns for JS/TS (Vitest, Jest), Python (pytest), Go (testing stdlib), and Rust (cargo test). Covers mocking, table-driven tests, async testing, snapshot testing, and framework-specific idioms.
-- `references/e2e-accessibility.md` - E2E testing with Playwright, visual regression (screenshot comparison, component snapshots), accessibility testing patterns, and CI integration for browser tests.
+- `references/language-patterns.md` - patterns for JS/TS (Vitest, Jest), Python (pytest), Go, and Rust: mocking, table-driven tests, async, snapshots, and framework idioms
+- `references/e2e-accessibility.md` - Playwright E2E, visual regression, accessibility patterns, and CI integration for browser tests
 - `references/load-testing.md` - k6 detection and starter script with thresholds
 
 ---
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** TESTING
-- **Deliverable bucket:** `audits`
-- **Mode:** conditional. When invoked to **analyze, review, audit, or improve** existing repo content, apply the reporting size and evidence rules in `references/output-contract.md` and write the deliverable to `docs/local/audits/testing/<YYYY-MM-DD>-<slug>.md`. When invoked to **answer a question, teach a concept, build a new artifact, or generate content**, respond freely without the contract.
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
-
-## Related Skills
-
-- **code-review** - reviews test quality and correctness as part of code reviews. This skill writes the tests; code-review evaluates whether they actually test the right things.
-- **security-audit** - handles security-specific testing (OWASP, penetration testing, credential scanning). This skill handles functional testing.
-- **code-simplification** - reviews verbose, over-abstracted, or AI-generated test code for safe reductions. If the test works but reads like a novel, route to code-simplification.
-- **ci-cd** - designs the pipeline that runs tests. This skill writes the tests and configures test runners; ci-cd handles the pipeline structure around them.
-- **databases** - covers database engine testing and configuration. This skill handles application-level database test patterns (transactions, fixtures, test data).
-- **llm-app-development** - AI/ML model evaluation, LLM output scoring, and benchmark harnesses. This skill handles functional application testing; llm-app-development handles model-level evaluation.
-- **kubernetes** - cluster-level chaos, resilience, and infrastructure-layer load testing. This skill handles application test code; kubernetes handles cluster-level fault injection.
+Follow `references/output-contract.md` for audits and reviews of existing content; write tests and
+answer questions without it. Path: `docs/local/audits/testing/<YYYY-MM-DD>-<slug>.md`.
 
 ---
 
 ## Rules
 
-The AI Self-Check holds the per-test guards (behavior over implementation, no `sleep()`,
-isolated state, flake diagnosis, reviewed snapshots). This adds:
-
 - **Don't test the framework.** Testing that React renders a div, or that Express routes to a
   handler, is testing someone else's code. Test YOUR logic.
-- **Test bloat.** Near-duplicate tests of one behavior, tests that restate the implementation,
+- **No test bloat.** Near-duplicate tests of one behavior, tests that restate the implementation,
   and over-mocked tests. See Proportionality.
