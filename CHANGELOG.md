@@ -5,6 +5,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-23
+
+The skills are lighter: the 40 `SKILL.md` files went from 746 KB to 661 KB. Skill names, report paths and reference
+files are unchanged, so nothing needs to be migrated.
+
+### Features
+
+* **llm-app-development:** Claude Opus 5.6, Sonnet 5.6 and Fable 5.2, and GPT-6.3 Astra and GPT-6.1 Terra, with prices, limits and migration notes checked against the vendors' docs. Examples that Sonnet 5.6 rejects or cuts short are fixed, extraction examples accept missing values, and the OpenAI fine-tuning steps are replaced by the shutdown notice ([#527](https://github.com/iuliandita/skills/issues/527), [#532](https://github.com/iuliandita/skills/issues/532)).
+
+### Bug Fixes
+
+* **security-audit:** raw scan reports stay in a private directory that is removed when the scans end, also after a failed or interrupted scan, and no command prints a secret's value. TruffleHog no longer sends the credentials it finds to their providers; hits are reported as unverified candidates ([#536](https://github.com/iuliandita/skills/issues/536)).
+* **dev-cycle:** test logs and patches go to private directories instead of fixed paths in `/tmp`, and the test example keeps the runner's exit status ([#545](https://github.com/iuliandita/skills/issues/545)).
+* **synology-dsm:** the btrfs repair guide no longer pipes `yes` into the repair; it asks you to check the target first ([#521](https://github.com/iuliandita/skills/issues/521)).
+* **skills:** corrected release rollback, firewall reload, registry check, guest agent and restricted startup examples, and the MongoDB 8.0 upgrade floor ([#521](https://github.com/iuliandita/skills/issues/521)).
+* **git, kubernetes, ui-build:** the PR flow picks the forge from the selected remote and only fast-forwards a clean checkout, container and Service port name limits are told apart, and forms no longer repeat headings as subtitles ([#522](https://github.com/iuliandita/skills/issues/522)).
+* **repo-audit, kubernetes-health, debug-triage:** descriptions open with what sets the skill apart. [INSTALL.md](https://github.com/iuliandita/skills/blob/main/INSTALL.md) shows how to install a subset and how to make Codex list skill descriptions ([#520](https://github.com/iuliandita/skills/issues/520)).
+
+### Refactoring
+
+* **skills:** repeated routing and report text is gone from the default skills; report modes and paths are unchanged ([#535](https://github.com/iuliandita/skills/issues/535)).
+* **code-review, git, update-docs, testing, skill-creator, ci-cd, security-audit, dev-cycle, docker, kubernetes:** 8 to 32% smaller `SKILL.md` files with the same checks and safeguards ([#519](https://github.com/iuliandita/skills/issues/519), [#533](https://github.com/iuliandita/skills/issues/533), [#534](https://github.com/iuliandita/skills/issues/534), [#537](https://github.com/iuliandita/skills/issues/537)).
+* **privilege-escalation, vulnerability-research:** about 10% smaller, with the same safeguards ([#528](https://github.com/iuliandita/skills/issues/528)).
+* **skill-creator:** a Related Skills section is optional, and new skills state each rule once ([#518](https://github.com/iuliandita/skills/issues/518)).
+
 ## [4.1.1] - 2026-11-18
 
 ### Bug Fixes
@@ -762,7 +787,8 @@ installer, the gate scripts and the workflows.
 
 - Bootstrap baseline before release-please automation.
 
-[Unreleased]: https://github.com/iuliandita/skills/compare/v4.1.1...HEAD
+[Unreleased]: https://github.com/iuliandita/skills/compare/v4.2.0...HEAD
+[4.2.0]: https://github.com/iuliandita/skills/compare/v4.1.1...v4.2.0
 [4.1.1]: https://github.com/iuliandita/skills/compare/v4.1.0...v4.1.1
 [4.1.0]: https://github.com/iuliandita/skills/compare/v4.0.3...v4.1.0
 [4.0.3]: https://github.com/iuliandita/skills/compare/v4.0.2...v4.0.3
