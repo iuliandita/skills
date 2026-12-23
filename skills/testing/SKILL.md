@@ -220,7 +220,7 @@ Same position as **ci-cd**. A gate is a guard rail, not a goal (see Proportional
   Do not add an absolute overall threshold.
 - **Project already enforces an absolute threshold**: keep its number; do not raise or lower it
   unasked. Example for a project that already gates at 80% lines:
-  `vitest --coverage --coverage.thresholds.lines=80`, `pytest --cov --cov-fail-under=80`, or
+  `vitest --coverage --coverage.thresholds.lines=80`, `pytest --cov --cov-fail-under=80` (needs `pytest-cov`), or
   `go test -coverprofile` + threshold script.
 
 ---
@@ -235,8 +235,8 @@ Same position as **ci-cd**. A gate is a guard rail, not a goal (see Proportional
 
 ## Output Contract
 
-Follow `references/output-contract.md` for audits and reviews of existing content; write tests and
-answer questions without it. Path: `docs/local/audits/testing/<YYYY-MM-DD>-<slug>.md`.
+Follow `references/output-contract.md` to analyze, review, audit, or improve existing content;
+write new tests and answer questions without it. Path: `docs/local/audits/testing/<YYYY-MM-DD>-<slug>.md`.
 
 ---
 

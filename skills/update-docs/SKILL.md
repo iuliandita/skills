@@ -40,7 +40,7 @@ Before presenting documentation updates, verify:
 
 - [ ] Existing doc surface checked first before creating a new markdown file
 - [ ] README, changelog, API, roadmap, feature, runbook, and migration docs updated only where the change affected them and users need it
-- [ ] No stale counts, dates, scores, or run references introduced or left in touched docs (Step 1.6)
+- [ ] No stale counts, dates, scores, or run references introduced or left in the docs in scope (Step 1.6)
 - [ ] `.env.example` updated if env vars or runtime config changed
 - [ ] **Docs match code**: commands, flags, config names, screenshots, and API examples are checked against the changed implementation
 - [ ] Cross-cutting agent hygiene applied - see `references/agent-hygiene.md`
@@ -92,7 +92,8 @@ Do NOT fabricate refreshed content. Call the staleness out so the user can decid
 
 Evidence claims rot quietly: benchmark dates, run IDs, scores, skill or test counts, release
 versions, "latest run". Whenever touching README, CHANGELOG, release docs, project status docs, or
-any doc with evidence or quality wording, search it for dates, `N/N` ratios, counts, scores, and
+any doc with evidence or quality wording, search it and the other tracked docs in scope
+(`git grep -nE <pattern> -- '*.md'`) for dates, `N/N` ratios, counts, scores, and
 "latest" or "current" claims.
 
 Every claim needs its own artifact re-read in the same session: a count from the repo inventory

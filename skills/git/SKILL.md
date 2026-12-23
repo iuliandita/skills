@@ -79,7 +79,7 @@ Read the project's instruction file (`AGENTS.md` or equivalent) for:
 
 ### Step 2: Determine the operation
 
-Pick the matching step below. Signing, git configuration, history scrubbing, and branch
+Pick the matching step below. For any conflict, use the conflict rules in Step 3b.3. Signing, git configuration, history scrubbing, and branch
 protection are in the references (see Reference Files).
 
 ### Step 3a: Commit workflow
@@ -87,7 +87,7 @@ protection are in the references (see Reference Files).
 Track these six steps as a checklist:
 
 1. **Check state**: `git status` (never `-uall` on large repos) + `git diff` (staged and unstaged)
-2. **Stage selectively**: `git add <specific files>` - never `git add -A` or `git add .` without reviewing what's included. Leave out binaries and generated files that don't belong.
+2. **Stage selectively**: check the changes, including untracked files, for secrets first (staging already writes them to the object database), then `git add <specific files>` - never `git add -A` or `git add .` without reviewing what's included. Leave out binaries and generated files that don't belong.
 3. **Check the diff**: `git diff --cached` - read what you're about to commit. Look for secrets, debug code, TODO comments, accidental changes to unrelated files. If anything does not belong, unstage it (`git restore --staged <file>`) and return to step 2.
 4. **Write the message**: follow the project's convention. Default format:
 
@@ -296,8 +296,8 @@ Git history is part of the audit trail: do not rewrite it on release branches.
 
 ## Output Contract
 
-Follow `references/output-contract.md` for audits and reviews of existing content; do git work and
-answer questions without it. Path: `docs/local/audits/git/<YYYY-MM-DD>-<slug>.md`.
+Follow `references/output-contract.md` to analyze, review, audit, or improve existing content;
+do other git work and answer questions without it. Path: `docs/local/audits/git/<YYYY-MM-DD>-<slug>.md`.
 
 ## Rules
 
