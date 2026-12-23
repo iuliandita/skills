@@ -50,7 +50,7 @@ privileges.
 Before executing any technique or generating exploitation commands, verify:
 
 - [ ] **Target in scope**: IP/hostname/namespace is within the authorized boundary
-- [ ] **No destructive actions**: no `rm -rf`, no disk writes to critical paths
+- [ ] **No destructive actions**: kernel exploits tested in lab first, no `rm -rf`, no disk writes to critical paths
 - [ ] **Architecture matched**: exploit/payload matches target arch (`uname -m`). x86_64 exploits don't work on ARM, 32-bit payloads fail on 64-bit-only systems
 - [ ] **Reverse shells use authorized ports**: listener IP and port match the engagement plan
 - [ ] Cross-cutting agent hygiene applied - see `references/agent-hygiene.md`
@@ -351,6 +351,7 @@ See `references/output-contract.md` for the full contract.
 - **Skill name:** PRIVILEGE-ESCALATION
 - **Deliverable bucket:** `audits`
 - **Mode:** conditional - report only on reviews of existing content, saved to `docs/local/audits/privilege-escalation/<YYYY-MM-DD>-<slug>.md`; otherwise respond freely without the contract.
+- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract; only used in audit/review mode).
 
 ---
 
