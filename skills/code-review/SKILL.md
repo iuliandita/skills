@@ -15,18 +15,12 @@ metadata:
 
 Find bugs that actually break things. Not style, not slop - correctness, reliability, and logic errors that will bite in production.
 
-This skill complements **code-simplification** (code quality/style) and **security-audit** (vulnerabilities/OWASP). Those catch "is the code clean?" and "is the code safe?" - this one catches "does the code actually work?"
-
-Covers: **TypeScript/JavaScript**, **Python**, **Go**, **Java**, **Bash/Shell**, and **Infrastructure as Code** (Terraform, Ansible, Helm, Kubernetes, Docker/Compose, Proxmox/LXC). Universal patterns apply everywhere; language-specific sections add targeted checks.
+Covers application code, shell, and infrastructure as code.
 
 ## When to use
 
-- Reviewing recent changes for bugs, regressions, edge cases, or fragile assumptions
-- Sanity-checking code before merge or release
+- Checking recent changes for bugs, regressions, edge cases, or fragile assumptions, including before merge or release
 - Looking for logic errors that static tooling may miss
-- Doing a focused correctness review where style and security are secondary
-
-### The Three Questions
 
 Every finding answers one of:
 
@@ -36,10 +30,13 @@ Every finding answers one of:
 
 ## When NOT to use
 
-- Style, verbosity, or machine-generated code quality issues - use **code-simplification**
+- Style, verbosity, or machine-generated code quality issues - use **code-simplification**; if it would cause incorrect behavior, keep it here
 - Exploitable vulnerabilities, auth flaws, or secret scanning - use **security-audit**
 - Pipeline config review, pipeline architecture, runner behavior, caching, or deployment-job bugs - use **ci-cd**
 - End-of-session doc hygiene or instruction-file cleanup - use **update-docs**
+- One run across bugs, security, quality, and docs - use **repo-audit**
+- Database engine configuration and operations - use **databases**; application-level query bugs stay here
+- Creating or managing PRs/MRs - use **git**
 
 ## AI Self-Check
 
@@ -83,35 +80,21 @@ This context prevents false positives. A pattern that's wrong in a React app mig
 
 ### Step 3: Run mechanical checks first (if available and practical)
 
-Before manual review, run standard tooling to clear obvious issues - but only when it makes sense:
-- **TypeScript**: `tsc --noEmit` / `eslint` (skip if no `tsconfig.json` / `.eslintrc*`, or if the project has 500+ TS files - too slow)
-- **Python**: `ruff check` / `mypy` (skip if no `pyproject.toml` / `ruff.toml` / `mypy.ini`)
-- **Shell**: `shellcheck` (fast, always worth running if installed)
-- **Terraform**: `terraform validate` (skip if `terraform init` hasn't been run - validate requires initialized providers)
-- **Ansible**: `ansible-lint` (skip if no `.ansible-lint` config and the project isn't primarily Ansible)
-
-**When to skip a tool:**
-- No config file for it in the project (no `tsconfig.json`, no `pyproject.toml`, etc.)
-- Reviewing a small diff (< 5 files) - linting the whole project for a 3-file change is wasted effort
-- The user just wants a quick review, not a full audit
+Run the project's own tools: `tsc --noEmit`, `eslint`, `ruff check`, `mypy`, `shellcheck`, `terraform validate`, `ansible-lint`. Skip a tool when:
+- the project has no config for it (`shellcheck` needs none and is always worth running; run `ansible-lint` without one when the project is primarily Ansible)
+- it is slow or not ready: `tsc` on 500+ TS files, `terraform validate` before `terraform init`
+- the diff is small (< 5 files) or the user just wants a quick review
 
 **When a tool isn't installed** (check with `command -v <tool>`): don't skip it silently. Tell the user once which tools are missing, with the package name and install command (for example "shellcheck isn't installed - consider `pacman -S shellcheck`"), then continue the review without it.
 
-Linters catch syntax, imports, and known anti-patterns mechanically. This skill focuses on what automated tools miss: logic errors, edge cases, incorrect assumptions, and subtle bugs that require understanding intent. Don't burn time and tokens on linter output - move to the actual review.
-
 ### Step 4: Review with four focus areas
 
-Review the code through four lenses. These aren't sequential passes - they're dimensions to evaluate as you read. The order reflects priority: understanding intent comes first because everything else depends on it.
+Evaluate all four as you read; intent comes first because the rest depends on it.
 
-**Focus 1: Understand Intent**
-Read the code to understand what it's supposed to do. If reviewing a diff, read the surrounding context too. Check commit messages, PR descriptions, or comments for stated intent. You can't find bugs if you don't know what "correct" looks like.
-
-**Focus 2: Trace Logic Paths**
-Follow every code path. For each branch, loop, or condition:
-- What happens on the happy path?
-- What happens on each error path?
-- What happens at boundaries (empty, zero, max, null, negative)?
-- Are all cases handled? (switch/match exhaustiveness, if/else completeness)
+1. **Intent**: what the code is supposed to do, from surrounding code, commit messages, PR descriptions, and comments.
+2. **Logic paths**: every branch, loop, and condition on the happy path, each error path, and at boundaries (empty, zero, max, null, negative); all cases handled.
+3. **Contracts**: argument types and shapes, input validation at API boundaries, state preconditions, error context, symmetric acquire and release.
+4. **Conventions that affect behavior**: project rules on errors, transactions, and APIs; consistency with surrounding state handling; framework idioms; required tests on critical paths.
 
 **Boundary value analysis** deserves special attention. Trace page=1, page=0, page=-1,
 zero page size, the final page, and arithmetic overflow against the function's contract and
@@ -120,21 +103,7 @@ or returns an incorrect result. `LIMIT` exceeding the remaining SQL rows is norm
 a slice end beyond an array may panic. Do not invent downstream division or assume every
 numeric boundary is a bug. Apply the same evidence and confidence threshold as other findings.
 
-**Focus 3: Check Contracts & Boundaries**
-Examine every interface between components:
-- Function signatures: are callers passing the right types/shapes?
-- API boundaries: is input validated before use?
-- State transitions: are preconditions checked?
-- Error propagation: do errors carry enough context?
-- Resource lifecycle: is everything acquired/released symmetrically?
-- **Downstream impact**: when reviewing changes to exported functions, interfaces, or API endpoints, grep for all callers/consumers. For config/env var changes, check all files that reference the changed key. A boolean toggle in one file can break feature-flag logic across twelve modules.
-
-**Focus 4: Convention Compliance**
-Check against project-specific correctness rules - not style (that's code-simplification), but rules that affect whether the code works:
-- Project instruction-file rules about error handling, transactions, API patterns
-- Consistency with surrounding code's error handling and state management
-- Framework idioms that affect correctness (not just style)
-- Required test coverage for critical paths
+**Downstream impact**: when reviewing changes to exported functions, interfaces, or API endpoints, grep for all callers/consumers. For config/env var changes, check all files that reference the changed key. A boolean toggle in one file can break feature-flag logic across twelve modules.
 
 ### Step 5: Score each finding
 
@@ -169,20 +138,7 @@ Present findings grouped by severity, with concrete fixes. See Output Format bel
 
 Read `references/universal-patterns.md` for the full cross-language bug catalog.
 
-Always check these ten buckets before calling a review complete:
-- logic errors
-- null or absent-value hazards
-- error-handling gaps
-- race conditions and shared-state issues
-- resource leaks and lifecycle mismatches
-- boundary or edge-case breakage
-- API and data-contract mismatches
-- real performance traps
-- correctness-relevant convention violations
-- tests that pass without proving the behavior
-
-The standard is simple: if it can return the wrong result, crash on a realistic path, or silently
-rot over time, it belongs in the review.
+Always check its ten buckets before calling a review complete: logic errors, null or absent values, error-handling gaps, races and shared state, resource leaks, boundaries and edge cases, API and data contracts, real performance traps, correctness-relevant convention violations, and tests that pass without proving the behavior.
 
 ---
 
@@ -205,17 +161,14 @@ For targeted reviews (diff/specific files), start with changed public interfaces
 
 ## Language and Domain Highlights
 
-Read `references/language-highlights.md` for the key highlights per language and domain (TypeScript/JavaScript, Python, Bash, Java, infrastructure as code, CI/CD pipelines, AI-age patterns, databases, Go, other languages). The full catalogs are the per-language files under Reference Files.
+Read `references/language-highlights.md` for the key highlights of each language and domain in scope. The full catalogs are the per-language files under Reference Files.
 
 ---
 
 ## What NOT to Flag
 
-- **Style/quality issues** - that's code-simplification's job.
-- **Security vulnerabilities** - that's security-audit's job.
 - **Pre-existing bugs** - issues on lines not touched by the current changes (when reviewing a diff).
 - **Linter/compiler catches** - missing imports, type errors, formatting. The toolchain handles these.
-- **Intentional trade-offs** - code comments explaining "we do X because Y" establish intent; still flag a demonstrated failure of that intent.
 - **Test-only code** - relaxed error handling in test fixtures/helpers is often fine.
 - **Defensive code at boundaries** - input validation on external data is correct, not a bug.
 - **Known framework quirks** - patterns that look wrong but are idiomatic for the framework.
@@ -266,33 +219,12 @@ Use the report templates in `references/report-format.md`: one for findings grou
 
 ## Output Contract
 
-See `references/output-contract.md` for the full contract.
-
-- **Skill name:** CODE-REVIEW
-- **Deliverable bucket:** `audits`
-- **Mode:** always-on. Every invocation applies the reporting size and evidence rules in `references/output-contract.md`.
-- **Deliverable path:** `docs/local/audits/code-review/<YYYY-MM-DD>-<slug>.md`
-- **Severity scale:** `P0 | P1 | P2 | P3 | info` (see shared contract).
-
-## Related Skills
-
-- **code-simplification** - handles style, quality, and machine-generated code patterns. If the finding
-  is "ugly but correct," route to code-simplification. If it would cause incorrect behavior, keep it here.
-- **security-audit** - handles vulnerability detection (injection, auth bypass, credential
-  exposure). Code-review catches logic bugs; security-audit catches exploitable flaws.
-- **repo-audit** - orchestrates code-review, code-simplification, security-audit, and update-docs in
-  parallel. Code-review is one of the four passes.
-- **databases** - `references/databases.md` in this skill covers application-level DB bug
-  patterns. The databases skill covers engine configuration and operations.
-- **git** - for PR/MR creation and git operations. Code-review evaluates the code in PRs;
-  git handles creating and managing them.
+Follow `references/output-contract.md` on every invocation. Path: `docs/local/audits/code-review/<YYYY-MM-DD>-<slug>.md`.
 
 ---
 
 ## Rules
 
-- **Read before flagging.** Never flag code you haven't read in full context (see the AI Self-Check).
-- **Bug or style?** If you're unsure whether a finding is a bug or a style issue, ask: "would this cause incorrect behavior?" If no, skip it; style and vulnerabilities route as in "What NOT to Flag".
 - **One finding per bug, not per occurrence.** If the same pattern appears in 5 files, report it once with the affected locations. Don't pad the report.
 - **Show the fix.** Every finding must include a concrete code fix, not just a description of the problem. If you can't show a fix, the finding isn't specific enough.
 - **Don't repeat dismissed findings.** If the user acknowledged or dismissed a finding in this session, don't re-report it on subsequent invocations. They heard you the first time.
