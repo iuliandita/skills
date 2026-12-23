@@ -106,8 +106,9 @@ succeed where approaches that *remove* it cannot. Reach for the ignoring lever f
 
 ## Remote work discipline
 
-- Detach anything long-running: `setsid nohup <cmd> > log 2>&1 < /dev/null &`. An SSH drop kills
-  an attached job, and a 40-minute repair interrupted halfway is worse than one not started.
+- Detach long-running commands that need no input: `setsid nohup <cmd> > log 2>&1 < /dev/null &`.
+  For interactive repair, use a persistent console or terminal multiplexer so a lost SSH
+  connection does not interrupt the repair or hide its prompt.
 - Take the sampled origin fingerprint before starting and re-verify it after (see the overlay
   procedure in `btrfs-recovery.md`). It detects changes only in the sampled windows, not across
   the whole device. Verify overlay mapping and origin write protection separately.
