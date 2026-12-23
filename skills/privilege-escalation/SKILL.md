@@ -40,6 +40,7 @@ privileges.
 - Docker image hardening or Dockerfile review (use **docker**)
 - Kubernetes manifest security review (use **kubernetes**)
 - CI/CD pipeline security (use **ci-cd**)
+- Without written authorization from the system owner
 - Ansible playbook or role authoring (use **ansible**)
 - Terraform module design (use **terraform**)
 
@@ -60,6 +61,7 @@ Before executing any technique or generating exploitation commands, verify:
 ## Performance
 
 - Run low-noise enumeration first; expensive scanners and brute-force tools require scope and rate limits.
+- Capture command output as you go so repeated enumeration is unnecessary.
 - Prioritize likely local privesc paths from kernel, sudo, SUID, services, containers, and writable paths before broad tool dumps.
 
 
