@@ -88,7 +88,7 @@ Run the cheap secret and dependency passes early. In the manual passes, prioriti
 
 **Tools** (preference order, use whatever's available):
 1. `betterleaks git . --redact --report-format json --report-path "$SCAN_DIR/betterleaks.json"` (2.x replaces both report flags with `--output "$SCAN_DIR/betterleaks.json"`) or `gitleaks git . --redact --report-format json --report-path "$SCAN_DIR/gitleaks.json"`
-2. `set -o pipefail; trufflehog filesystem . --json --no-verification --no-update | jq -c '{DetectorName, SourceMetadata}' > "$SCAN_DIR/trufflehog.json"`. Report hits as unverified candidates. TruffleHog has no redaction flag: without `jq`, keep the same two fields with `python3` or skip it with a note, and never save or print the raw JSON.
+2. `set -o pipefail; trufflehog filesystem . --json --no-verification --no-update | jq -c '{DetectorName, SourceMetadata}' > "$SCAN_DIR/trufflehog.json"`. Report hits as unverified candidates. If it fails with `flag 'no-update' cannot be repeated`, a packaged wrapper already sets that flag: drop it. TruffleHog has no redaction flag: without `jq`, keep the same two fields with `python3` or skip it with a note, and never save or print the raw JSON.
 3. **Fallback**: `rg` with `references/grep-patterns.md` (Secret Scanning Fallback section). Print only file and line: `rg -nHo -r '' -f <pattern-file> .` (exit 1 means no matches, 2 is an error)
 
 Also check git history for committed-then-removed secrets: `git log --all --diff-filter=A -- '*.env*'`
