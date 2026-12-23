@@ -81,7 +81,7 @@ This context prevents false positives. A pattern that's wrong in a React app mig
 ### Step 3: Run mechanical checks first (if available and practical)
 
 Run the project's own tools: `tsc --noEmit`, `eslint`, `ruff check`, `mypy`, `shellcheck`, `terraform validate`, `ansible-lint`. Skip a tool when:
-- the project has no config for it (`shellcheck` needs none and is always worth running)
+- the project has no config for it (`shellcheck` needs none and is always worth running; run `ansible-lint` without one when the project is primarily Ansible)
 - it is slow or not ready: `tsc` on 500+ TS files, `terraform validate` before `terraform init`
 - the diff is small (< 5 files) or the user just wants a quick review
 
