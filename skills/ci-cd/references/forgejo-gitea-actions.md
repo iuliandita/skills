@@ -415,7 +415,7 @@ It reuses the workflow syntax but makes no compatibility guarantees.
 | **Matrix + dynamic runs-on** | Supported | Supported since v14.0 |
 | **LXC execution** | Not supported | Supported (Forgejo-specific) |
 
-Read `references/forgejo-gitea-actions.md` (Forgejo Actions patterns) for the workflow and
+See [Forgejo Actions patterns](#forgejo-actions-patterns) for the workflow and
 release templates, action SHA discovery on a Forgejo mirror, Forgejo gotchas (TLS, missing
 tools, unenforced `permissions:`), and `fj` Actions management.
 
@@ -429,6 +429,6 @@ Quick rule of thumb: if you are migrating from GitHub or want one service to ope
 use Gitea Actions. If you need proper matrix builds, caching primitives, or lighter
 resource usage, use Woodpecker. Do not run both against the same repo.
 
-See `references/forgejo-gitea-actions.md` for: action SHA discovery, Gitea-vs-Forgejo Actions
+See [Gitea Actions](#gitea-actions), [Woodpecker CI](#woodpecker-ci) and [Drone](#drone-legacy) for: action SHA discovery, Gitea-vs-Forgejo Actions
 differences, Woodpecker YAML examples, plugin vs command steps, OAuth setup, matrix
 patterns, and Drone migration guidance.
