@@ -70,13 +70,13 @@ Run the cheap secret and dependency passes early. In the manual passes, prioriti
 3. Missing tools: note as "skipped (not installed)" in the report with the install command. Never install without asking. If no secret scanner (`betterleaks`, `gitleaks`, `trufflehog`) and no `semgrep` is available, warn that the audit will be manual-only and significantly less thorough.
 4. Determine scope: user-specified files > uncommitted changes (offer choice) > full repo.
 5. Record current commit SHA for the report.
-6. Keep raw scanner reports (Steps 2 and 5) in a private directory (mode 700) and remove it when the scans end, also after a failed or interrupted scan. When all scans run in one shell:
+6. Keep raw scanner reports (Steps 2 and 5) in a private directory (mode 700) and remove it when the scans end, also after a failed or interrupted scan. Run scans only inside this subshell, one per scanner call when shell state does not persist:
 
    ```bash
    (
      SCAN_DIR=$(mktemp -d) || exit 1
      trap 'rm -r "$SCAN_DIR"' EXIT
-     trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+     trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 141' PIPE; trap 'exit 143' TERM
      echo "$SCAN_DIR"; rc=0
      # each scan: <command> || { rc=$?; echo "<scanner> exit $rc"; }
      # then print file, line and rule per finding, never the matched text
@@ -84,14 +84,12 @@ Run the cheap secret and dependency passes early. In the manual passes, prioriti
    )
    ```
 
-   Otherwise run `mktemp -d` alone, stop if it fails, put the printed path in place of `$SCAN_DIR` in each command, and always finish with `rm -r -- <that literal path>`.
-
 ### Step 2: Secret Scanning (Pass 1 - Automated)
 
 **Tools** (preference order, use whatever's available):
 1. `betterleaks git . --redact --report-format json --report-path "$SCAN_DIR/betterleaks.json"` (2.x replaces both report flags with `--output "$SCAN_DIR/betterleaks.json"`) or `gitleaks git . --redact --report-format json --report-path "$SCAN_DIR/gitleaks.json"`
-2. `set -o pipefail; trufflehog filesystem . --json --no-verification --no-update | jq -c '{DetectorName, SourceMetadata}' > "$SCAN_DIR/trufflehog.json"`. Report hits as unverified candidates. Drop `--no-update` if a packaged wrapper already sets it ("cannot be repeated"). TruffleHog has no redaction flag: without `jq`, keep the same two fields with `python3` or skip it with a note, and never save or print the raw JSON.
-3. **Fallback**: use `rg`, `grep`, or equivalent pattern search with `references/grep-patterns.md` (Secret Scanning Fallback section). Print only file and line: `rg -nHo -r '' -f <pattern-file> .` or `grep -rnE -f <pattern-file> . | cut -d: -f1,2` (a file, because the patterns contain quotes)
+2. `set -o pipefail; trufflehog filesystem . --json --no-verification --no-update | jq -c '{DetectorName, SourceMetadata}' > "$SCAN_DIR/trufflehog.json"`. Report hits as unverified candidates. TruffleHog has no redaction flag: without `jq`, keep the same two fields with `python3` or skip it with a note, and never save or print the raw JSON.
+3. **Fallback**: `rg` with `references/grep-patterns.md` (Secret Scanning Fallback section). Print only file and line: `rg -nHo -r '' -f <pattern-file> .` (exit 1 means no matches, 2 is an error)
 
 Also check git history for committed-then-removed secrets: `git log --all --diff-filter=A -- '*.env*'`
 
