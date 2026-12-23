@@ -48,14 +48,15 @@ Before returning any generated or modified skill, verify against this list:
 
 - [ ] **Frontmatter complete**: `name`, `description`, `license`, `metadata.source` (`owner/repo` for published collections or `custom` for unpublished skills), `metadata.date_added` (ISO), `metadata.effort` (low/medium/high)
 - [ ] **Name spec-valid**: lowercase alphanumeric + hyphens only, no leading/trailing/consecutive
-  hyphens, matches directory name. Reserved words (`anthropic`, `claude`) are an Anthropic platform restriction, not part of the portable spec - avoid them for compatibility
+  hyphens, matches directory name. Reserved words (`anthropic`, `claude`) are an Anthropic platform restriction, not part of the portable spec - avoid them for compatibility. A new name identifies the task without its description
 - [ ] **No XML tags** in `name` or `description` fields (Anthropic platform restriction)
-- [ ] **Description is trigger-optimized**: one paragraph of 80-170 characters: a capability clause that front-loads the task, then a "Use for/when" clause in words a user would type, naming a likely neighbor when the two are easy to confuse (advisory warning outside 80-170; 1024-character spec ceiling in `validate-spec.sh`)
+- [ ] **Description is trigger-optimized**: one paragraph of 80-170 characters: a capability clause that opens with distinctive task or domain words, then a "Use for/when" clause in words a user would type; an exclusion only where a neighbor is easy to confuse (advisory warning outside 80-170; 1024-character spec ceiling in `validate-spec.sh`)
 - [ ] **Compatibility field present** (when skill requires specific tools/platforms): quotes values containing colons
 - [ ] **Scope sections present**: "When to use" with concrete scenarios, "When NOT to use"
   cross-referencing related skills by **bold** name (e.g., `use **skill-name**`)
 - [ ] **Workflow section with numbered steps**: clear, sequential, actionable
 - [ ] **Rules section at the end**: the real non-negotiable constraints in imperative form; add only constraints the skill genuinely needs and do not invent rules to fill the section
+- [ ] **Nothing stated twice**: each rule appears once, where it is applied; Output Contract and optional Related Skills blocks follow `references/conventions.md` Section 6
 - [ ] **Style compliant**: no banned words and only the approved non-ASCII set, both defined
   in `references/conventions.md`; no em-dashes, curly quotes, or `--` substitutes in prose.
 - [ ] **Body under 500 lines** (150-250 preferred): SKILL.md reads as a table of contents; detail lives in `references/`
@@ -171,7 +172,7 @@ Key elements every custom skill needs:
 - **Workflow**: numbered steps, sequential, actionable
 - **Rules**: non-negotiable constraints at the end, imperative form; keep it to genuine constraints and do not pad it
 - **AI Self-Check**: required when the skill generates code, config, or structured files
-- **Reference Files / Related Skills**: when applicable
+- **Reference Files / Output Contract**: when applicable; Related Skills is optional (see conventions Section 6)
 
 For tool/platform skills, keep pinned versions, sources, and the verification date in a
 `versions.md` receipt in the new skill's references directory and point at it with a
@@ -251,7 +252,7 @@ Read the SKILL.md and all reference files. No skipping - the whole point is catc
 - AI Self-Check section (required for skills that generate code/config)
 - Reference file paths resolve, every reference is named in SKILL.md, and references over 100
   lines open with a contents list
-- Related Skills section present and accurate (when the skill interacts with other skills)
+- Related Skills, if present, is accurate and adds to "When NOT to use"; a missing section is not a finding
 - Body under 500 lines (150-250 preferred)
 
 **Reliability checks:**
@@ -294,7 +295,7 @@ Use severity ratings:
 - **P0**: wrong information, security risk, broken cross-references, or harmful generated instructions
 - **P1**: stale versions, missing required sections, trigger overlap unhandled, or invalid output contracts
 - **P2**: incomplete verification, weak behavioral coverage, or ambiguous workflow ordering
-- **P3**: style inconsistency, missing "Related Skills", or wording that could be clearer
+- **P3**: style inconsistency, repeated rules, or wording that could be clearer
 - **info**: confirmed strengths or scoped notes; note skipped checks in the report's skipped-checks field
 
 #### Step 4: Confirm scope
@@ -393,14 +394,14 @@ description differentiates clearly. For standalone skills, skip this step.
 
 #### Step 3: Rewrite the description
 
-- **Lead with the task and domain** so the opening still routes usefully if the host shortens it.
+- **Lead with distinctive task or domain words** so the first few still route if the host shortens the entry.
 - **Use distinctive terms once** in natural prose: artifact names, domain aliases, and user intent.
-- **Disambiguate likely neighbors** with a specific task or short exclusion where it earns space.
+- **Exclude a neighbor only where it is useful**: the two are easy to confuse and the task words do not separate them.
 - **Write one paragraph of 80-170 characters**: the capability, then the requests, symptoms, and error text a user would actually type. Terse term lists are fine; do not restate the body.
 - **Test natural requests and near misses**; avoid generic "cleanup" or "start working" triggers.
 
 The validator warns outside 80-170 characters and rejects above the 1024-character spec ceiling.
-Hosts may shorten or omit entries to fit a shared catalog budget even below that ceiling.
+Hosts may shorten or omit entries even below that ceiling, so a new skill's name should work alone.
 
 #### Step 4: Validate
 
