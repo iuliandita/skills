@@ -163,8 +163,8 @@ except ValidationError:
 Models sometimes refuse to answer. Detect and handle gracefully:
 
 Use provider refusal fields first, such as Anthropic `stop_reason: "refusal"`; text matching
-below is only a fallback for providers without a refusal signal. Sonnet 5.5 refusals can
-return HTTP 200 with a `stop_details.category`. Optional server-side fallback can serve a
+below is only a fallback for providers without a refusal signal. Claude refusals
+return HTTP 200; `stop_details.category` can be null. Opt-in server-side fallback can serve a
 different model, so record the returned model and per-attempt usage, not just the requested
 model. See [refusals and fallback](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback).
 
@@ -192,9 +192,8 @@ import json
 def check_groundedness(response: str, context: str) -> dict:
     """Use an LLM to verify claims are grounded in context."""
     check = client.messages.create(
-        model="claude-sonnet-5-5",
+        model="claude-sonnet-5-6",
         max_tokens=4096,
-        thinking={"type": "adaptive"},
         system="Think the problem through before you answer.",
         output_config={
             "effort": "high",
@@ -223,10 +222,10 @@ Response: {response}"""
     )
     if check.stop_reason != "end_turn":
         raise RuntimeError(f"incomplete groundedness check: {check.stop_reason}")
-    text = "".join(b.text for b in check.content if b.type == "text")
-    if not text.strip():
+    texts = [b.text for b in check.content if b.type == "text"]
+    if not texts or not texts[-1].strip():
         raise RuntimeError("groundedness check returned no text")
-    return json.loads(text)
+    return json.loads(texts[-1])
 ```
 
 ---
@@ -443,7 +442,7 @@ Hash or encrypt these if they need to be stored for debugging.
 ### Length limits
 
 Apply these limits to text-only input before the first request. Do not trim or rewrite earlier
-history while replaying Sonnet 5.5 signed thinking blocks: keep tool conversations append-only
+history while replaying signed thinking blocks (400 on Claude 5.6): keep tool conversations append-only
 or follow the [preserved-thinking controls](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking).
 
 ```python

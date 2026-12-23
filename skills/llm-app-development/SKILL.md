@@ -153,7 +153,7 @@ import anthropic
 client = anthropic.Anthropic()
 
 with client.messages.stream(
-    model="claude-sonnet-5-5",
+    model="claude-sonnet-5-6",
     max_tokens=4096,  # covers adaptive thinking plus the reply
     messages=[{"role": "user", "content": prompt}],
 ) as stream:
@@ -265,7 +265,7 @@ while not done:
 3. **Missing error handling** - tool failures are normal. The agent needs to recover, not crash.
 4. **No cost ceiling** - a runaway agent can burn through API budget. Set per-request token
    and cost limits.
-5. **Stale context** - long-running agents accumulate context. Summarize or prune periodically.
+5. **Stale context** - use the provider's compaction; hand-pruning tool history can return 400.
 
 ### Minimal safe agent loop
 
@@ -334,8 +334,8 @@ monthly_cost = cost_per_request * requests_per_day * 30
    bills cache reads at a fraction of the base input price; the ratio varies by model.
 3. **Prompt optimization** - shorter prompts cost less. Cut examples, compress instructions.
 4. **Batch APIs** - Anthropic and OpenAI offer 50% discounts for async batch processing.
-5. **Output length limits** - set `max_tokens` to what you actually need, not 4096 "just in case."
-6. **Context pruning** - for multi-turn conversations, summarize history instead of sending
+5. **Output length limits** - size `max_tokens` to the reply plus thinking, not "just in case."
+6. **Context pruning** - summarize long text-only conversations instead of sending
    the full transcript.
 
 ## Safety and Guardrails

@@ -190,15 +190,16 @@ When the user wants bounded agent work, state completion and stop conditions: fi
 requested change and relevant checks, then stop. Name when clarification is necessary and
 which actions need approval. Measure unnecessary pauses, repeated checks, and unrelated edits
 alongside answer quality. Keep effort settings in the host/API configuration, not prose that
-pretends to control them. Sonnet 5.5 guidance starts well-specified agent work at `medium` and
-harder work at `high`; re-evaluate these settings rather than copying the old effort level.
-See [Sonnet prompting](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-5).
+pretends to control them. Opus 5.6 and Sonnet 5.6 guidance starts at `medium`;
+re-test instead of copying the old level. Change a system prompt only in new
+conversations; mid-conversation edits can return 400. See
+[Sonnet prompting](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-sonnet-5-6).
 Haiku 5.5 at `low` effort skips searches, stops early in long agent prompts, and skips
 verification more often: give it the current date for search tasks and explicit completion and
-check criteria. If it needs `xhigh`/`max`, compare against Sonnet 5.5
+check criteria. If it needs `xhigh`/`max`, compare against Sonnet 5.6
 ([Haiku prompting](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5)).
-The [GPT-6 family guidance](https://developers.openai.com/api/docs/guides/latest-model)
-describes Astra observations; test its recommendations on the selected model before adopting them.
+The [GPT-6.3 guidance](https://developers.openai.com/api/docs/guides/latest-model/gpt-6.3-astra)
+covers Astra; test its recommendations on the selected model before adopting them.
 
 ### Structured Output Guidance
 
