@@ -16,7 +16,7 @@ paths are unchanged, so nothing needs to be migrated.
 
 ### Bug Fixes
 
-* **security-audit:** raw scan reports stay in a private directory that is removed when the scans end, also after a failed or interrupted scan, and scanner findings are shown and saved without the secret's value. TruffleHog no longer sends the credentials it finds to their providers; hits are reported as unverified candidates ([#536](https://github.com/iuliandita/skills/issues/536)).
+* **security-audit:** raw scan reports stay in a private directory that is removed when the scans end, also after a failed or interrupted scan, and scanner findings are shown and saved without the secret's value. TruffleHog no longer sends the credentials it finds to their providers; hits are reported as unverified candidates ([#536](https://github.com/iuliandita/skills/issues/536), [#547](https://github.com/iuliandita/skills/issues/547)).
 * **dev-cycle:** test logs and patches go to private directories instead of fixed paths in `/tmp`, and the test example keeps the runner's exit status ([#545](https://github.com/iuliandita/skills/issues/545)).
 * **synology-dsm:** the btrfs repair guide no longer pipes `yes` into the repair; it asks you to check the target first ([#521](https://github.com/iuliandita/skills/issues/521)).
 * **skills:** corrected release rollback, firewall reload, registry check, guest agent and restricted startup examples, and the MongoDB 8.0 upgrade floor ([#521](https://github.com/iuliandita/skills/issues/521)).
