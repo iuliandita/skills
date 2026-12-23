@@ -170,8 +170,15 @@ If this returns nothing useful AND no language manifest matched, follow the "No 
 bun test && echo "ok"
 
 # RIGHT - capture output, verify tests actually ran
-bun test 2>&1 | tee /tmp/test-output.log
-grep -E "(passed|failed|skipped|tests)" /tmp/test-output.log
+(
+  LOG_DIR=$(mktemp -d) || exit 1
+  trap 'rm -r "$LOG_DIR"' EXIT
+  trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 141' PIPE; trap 'exit 143' TERM
+  rc=0; bun test >"$LOG_DIR/test.log" 2>&1 || rc=$?
+  cat "$LOG_DIR/test.log"
+  grep -E "(passed|failed|skipped|tests)" "$LOG_DIR/test.log" || echo "no test summary found"
+  exit "$rc"
+)
 ```
 
 Common traps:
@@ -427,9 +434,9 @@ No push, no PR. Default to format-patch; use a bundle when the reviewer needs th
 
 ```bash
 # Option A: format-patch - email-friendly, works with `git am` to apply
-mkdir -p /tmp/dev-cycle-patches
-git format-patch "$BASE_BRANCH..HEAD" -o "/tmp/dev-cycle-patches/$BRANCH_NAME"
-echo "Patches in /tmp/dev-cycle-patches/$BRANCH_NAME - share via email/chat. Reviewer applies with: git am <files>"
+PATCH_DIR=$(mktemp -d) || exit 1
+git format-patch "$BASE_BRANCH..HEAD" -o "$PATCH_DIR"
+echo "Patches in $PATCH_DIR - share via email/chat. Reviewer applies with: git am <files>"
 
 # Option B: bundle - portable single-file format, preserves history
 # mktemp -d gives a private directory; the slash in a name like feat/x cannot be in a file name.
@@ -437,6 +444,8 @@ BUNDLE="$(mktemp -d)/${BRANCH_NAME//\//-}.bundle"
 git bundle create "$BUNDLE" "$BASE_BRANCH..HEAD"
 echo "Bundle: $BUNDLE - share with reviewer. They apply with: git pull /path/to/bundle $BRANCH_NAME"
 ```
+
+Remove the patch or bundle directory once the reviewer has the files.
 
 CI and merge are entirely manual. Skip B6 (no CI to watch unless locally configured). Merge happens via Step B7 bare-git path.
 
