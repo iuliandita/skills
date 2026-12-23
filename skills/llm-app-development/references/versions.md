@@ -2,6 +2,9 @@
 checked_at: "2026-10-02"
 checked_by: "migration"
 pins:
+  - tool: "Claude Fable 5.2"
+    version: "claude-fable-5-2"
+    source: "https://platform.claude.com/docs/en/models/fable-5-2/overview"
   - tool: "Claude Fable 5.1"
     version: "claude-fable-5-1"
     source: "https://platform.claude.com/docs/en/about-claude/models/overview"
@@ -32,9 +35,6 @@ pins:
   - tool: "OpenAI GPT-6.2 Sol"
     version: "gpt-6.2-sol"
     source: "https://developers.openai.com/api/docs/models/gpt-6.2-sol"
-  - tool: "OpenAI GPT-6 Astra"
-    version: "gpt-6-astra"
-    source: "https://developers.openai.com/api/docs/models"
   - tool: "OpenAI GPT-6.1 Sol"
     version: "gpt-6.1-sol"
     source: "https://developers.openai.com/api/docs/models/gpt-6.1-sol"
@@ -45,10 +45,10 @@ pins:
     version: "deepseek-flash"
     source: "https://api-docs.deepseek.com/guides/thinking_mode"
   - tool: "Anthropic Python SDK"
-    version: "2.3.0"
+    version: "2.25.0"
     source: "https://github.com/anthropics/anthropic-sdk-python/releases"
   - tool: "Anthropic TS SDK"
-    version: "1.3.0"
+    version: "1.25.0"
     source: "https://github.com/anthropics/anthropic-sdk-typescript/releases"
   - tool: "Claude Agent SDK (TS)"
     version: "0.3.288"
@@ -99,11 +99,11 @@ pins:
 
 # AI/ML target versions
 
-Pins referenced by `../SKILL.md`. The frontmatter lists the model IDs and SDK/runtime versions; the tables below carry the full detail.
+Pins referenced by `../SKILL.md`. The frontmatter lists model IDs and SDK/runtime versions; tables carry the detail.
 
-October 2026 snapshot. Refreshed 2026-10-02 against provider docs, PyPI, npm, GitHub releases,
-and GitHub Security Advisories; Haiku 5.5 added 2026-10-08; Opus 5.6, Sonnet 5.6,
-GPT-6.3 Astra, and GPT-6.1 Terra added 2026-12-23. Anthropic SDKs rechecked 2026-10-28.
+Refreshed 2026-10-02 against provider docs, PyPI, npm, GitHub releases,
+and GitHub Security Advisories; Haiku 5.5 added 2026-10-08; Fable 5.2, Opus 5.6,
+Sonnet 5.6, GPT-6.3 Astra, and GPT-6.1 Terra added and Anthropic SDKs rechecked 2026-12-23.
 Verify current releases before pinning.
 
 ## Contents
@@ -117,21 +117,20 @@ Verify current releases before pinning.
 ## Model families
 
 Model IDs, prices, context windows, effort levels, and lifecycle status rechecked 2026-10-02
-against the Anthropic, OpenAI, and DeepSeek model, pricing, and deprecation pages. The SDK and
-security dates below are separate.
-Model IDs move faster than SDK versions and are not covered by routine minor-version
-bumps. Verify against provider docs before pinning. Prices are USD per million input/output tokens.
+against the Anthropic, OpenAI, and DeepSeek model, pricing, and deprecation pages, except rows added
+later (see above). Prices are USD per million input/output tokens.
 
 | Provider | Tier | Model ID | Notes |
 |----------|------|----------|-------|
-| Anthropic | Frontier | `claude-fable-5-1` | $10/$50, 1M ctx, default effort `high`. Use when Opus 5.6 at higher effort still falls short |
+| Anthropic | Frontier | [`claude-fable-5-2`](https://platform.claude.com/docs/en/models/fable-5-2/overview) | Released 2026-11-09; $8/$40, 1M ctx, 128K output. Effort `low`..`max`, default `high`. Use when Opus 5.6 at higher effort still falls short |
 | Anthropic | Flagship | [`claude-opus-5-6`](https://platform.claude.com/docs/en/models/opus-5-6/overview) | Released 2026-12-21; $4/$20, 1M ctx, 128K output. Effort `low`..`max`, default `medium`; thinking always on. Requires 30-day data retention |
 | Anthropic | Balanced | [`claude-sonnet-5-6`](https://platform.claude.com/docs/en/models/sonnet-5-6/overview) | Released 2026-12-21; $2/$10, 1M ctx, 128K output. Effort `low`..`max`, default `medium`; thinking always on |
+| Anthropic | Previous gen | `claude-fable-5-1` | $10/$50, 1M ctx, effort default `high` |
 | Anthropic | Previous gen | `claude-opus-5-5` | $4/$20, 1M ctx, effort default `medium`; thinking always on, no retention requirement |
 | Anthropic | Previous gen | `claude-sonnet-5-5` | $2/$10, 1M ctx, effort default `high`; the only model that accepts `thinking: {type: "between_tools"}` |
 | Anthropic | Fast | `claude-haiku-5-5` | Released 2026-10-07 (checked 2026-10-08); $0.10/$0.50 up to 100K input tokens, $0.50/$2.50 above. 1M ctx, 128K output, cutoff Jun 2026. Effort `low`..`max`, default `medium`; adaptive thinking on by default |
 | Anthropic | Superseded (retiring) | `claude-haiku-4-5` | Do not use in new code; migrate to `claude-haiku-5-5`, which is cheaper and more capable. $1/$5, 200K ctx, no effort control. Alias of `claude-haiku-4-5-20251001`. Still callable; retirement not sooner than 2026-10-15 |
-| Anthropic | Limited | `claude-mythos-5-1` | $10/$50, invitation-only access (Project Glasswing) |
+| Anthropic | Limited | [`claude-mythos-5-2`](https://platform.claude.com/docs/en/models/mythos-5-2/overview) | Same model and price as Fable 5.2, for verified organizations only |
 | OpenAI | Apex | [`gpt-6.3-astra`](https://developers.openai.com/api/docs/models/gpt-6.3-astra) | Released 2026-12-11; $8/$40, 1,050,000 ctx, 128,000 output. Effort `low`..`max`; text, image, and audio input |
 | OpenAI | Flagship | [`gpt-6.2-sol`](https://developers.openai.com/api/docs/models/gpt-6.2-sol) | $2/$10, 1,050,000 ctx, 128,000 output; `none` rejected |
 | OpenAI | Balanced | [`gpt-6.1-terra`](https://developers.openai.com/api/docs/models/gpt-6.1-terra) | $1/$5, 1,050,000 ctx, 128,000 output. Effort `none`..`max`, default `medium` |
@@ -145,8 +144,7 @@ Sonnet 5.5 and Sonnet 5 remain explicit safeguard fallbacks, not defaults for ne
 GPT-6 Sol (`gpt-6-sol`) remains a separate model; its old effort controls do not transfer to 6.1 or 6.2.
 
 Availability: Anthropic lists Fable 5, Opus 5, Opus 4.8/4.7/4.6/4.5, and Sonnet 5/4.6 as legacy
-but still available, so `claude-opus-5` and `claude-sonnet-4-6` still resolve; target the current
-tier in new code. `claude-sonnet-4-5-20250929` was [retired 2026-11-30](https://platform.claude.com/docs/en/about-claude/model-deprecations)
+but still available, so they still resolve; target the current tier in new code. `claude-sonnet-4-5-20250929` was [retired 2026-11-30](https://platform.claude.com/docs/en/about-claude/model-deprecations)
 (replacement `claude-sonnet-5-6`). `gpt-4o` and `gpt-4o-mini` [shut down 2027-01-14](https://developers.openai.com/api/docs/deprecations)
 (replacement `gpt-6-luna`). Every
 Claude ID is a pinned snapshot; do not append a dated suffix to Claude 4.6+ IDs: a guessed
@@ -186,9 +184,12 @@ Checked 2026-12-23 against the [Opus 5.6](https://platform.claude.com/docs/en/mo
 - [Prices](https://platform.claude.com/docs/en/about-claude/pricing) match 5.5. Cache read/5m write/1h write per MTok: Opus
   $0.20/$5/$8, Sonnet $0.10/$2.50/$4. The minimum cacheable prefix is 512 tokens.
 
-Opus 5.6 alone [requires 30-day data retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention#model-specific-data-retention-requirements)
-unless the organization is eligible for it under zero data retention; otherwise the Claude API
+Opus 5.6 and Fable 5.x [require 30-day data retention](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention#model-specific-data-retention-requirements)
+unless Anthropic allows the organization zero data retention; otherwise the Claude API
 returns 400. Sonnet 5.6 and the 5.5 models have no such rule.
+
+[Fable 5.2](https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2) follows the same thinking, history-edit, and forced-tool rules. Besides
+Mythos 5.2, only Opus 5.6 reads its thinking blocks. As an executor it accepts only itself or Mythos 5.2 as advisor.
 
 Haiku 4.5 to Haiku 5.5, checked 2026-10-08 against
 [what's new in Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5/whats-new-haiku-5-5):
@@ -242,8 +243,8 @@ Checked 2026-12-23 against the [6.3](https://developers.openai.com/api/docs/guid
 
 | Component | Version | Notes |
 |-----------|---------|-------|
-| Anthropic Python SDK | 2.3.0 | 2.0.0 switched to API 2026-10-21: temperature/top_p/top_k removed (400), MessageParam is a per-role union; on Bedrock only Claude 4.7+ supports it. Follow the 2026-10-21 migration guide |
-| Anthropic TS SDK | 1.3.0 | 1.0.0 switched to API 2026-10-21 (same breaking changes); upgrade @anthropic-ai/bedrock-sdk / vertex-sdk / foundry-sdk to v1 together |
+| Anthropic Python SDK | 2.25.0 | 2.24.0 added the 5.6 models. 2.0.0 switched to API 2026-10-21: temperature/top_p/top_k removed (400), MessageParam is a per-role union; on Bedrock only Claude 4.7+ supports it. |
+| Anthropic TS SDK | 1.25.0 | 1.24.0 added the 5.6 models. 1.0.0 switched to API 2026-10-21 (same breaking changes); upgrade @anthropic-ai/bedrock-sdk / vertex-sdk / foundry-sdk to v1 together |
 | Claude Agent SDK (TS) | 0.3.288 | Programmatic agent building with Claude Code capabilities |
 | OpenAI Python SDK | 3.24.0 | Major release; GPT-6/GPT-5.6 models and Responses API |
 | OpenAI Agents SDK | 0.23.1 | Multi-agent orchestration, tracing, sessions |

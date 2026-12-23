@@ -551,7 +551,7 @@ response = call_with_retry(lambda: client.messages.create(
 
 - **Prompt caching**: mark static content with `cache_control` for discounted cache reads on
   repeated prefixes. TTL is 5 minutes, refreshed on each cache hit.
-- **Thinking**: current models use adaptive thinking (always on for Opus 5.6, Sonnet 5.6, and Fable 5.1,
+- **Thinking**: current models use adaptive thinking (always on for Opus 5.6, Sonnet 5.6, and Fable 5.2,
   on by default on Haiku 5.5). Control depth with `output_config={"effort": ...}`;
   manual `budget_tokens` returns 400 on these models. Only the retiring Haiku 4.5 still uses it.
   On Haiku 5.5, `thinking: {"type": "disabled"}` works at `high` effort or below.
