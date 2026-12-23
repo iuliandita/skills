@@ -197,11 +197,11 @@ Do not add tests that merely mirror a reversible, low-impact edit; keep new test
 to the change. After checks pass, expand
 or repeat them only for new changes, failures, or unresolved concerns.
 
-If the testing skill isn't installed, detect the toolchain in order, first match wins: language manifests, task
+If the **testing** skill isn't available, read the toolchain table in `references/finish.md` Step B2
+before running checks, and detect in order, first match wins: language manifests, task
 runners (`Makefile`, `justfile`, `Taskfile.yml`), executable files in `scripts/` or `bin/` named
 like `lint|test|check|ci|validate|verify`, then commands documented in `README.md` or
-`CONTRIBUTING.md`. If no language manifest matches, **continue** down the list. The detection
-table and scan commands are in `references/finish.md`.
+`CONTRIBUTING.md`. If no language manifest matches, **continue** down the list.
 
 **If nothing detectable**: report that verification is unresolved. Inspect the changed artifact
 with a suitable parser or direct check when available; do not call that a passed test suite.
@@ -258,7 +258,7 @@ No AI attribution: no `Co-Authored-By` trailers, no "Generated with Claude Code"
 
 ### Step B6: Watch CI
 
-Dispatch on `$FORGE`. Watch commands can exit 0 on failure, so confirm every check with an explicit status query (or the web UI) before merging. If this change edits the pipeline itself, confirm the expected jobs actually ran.
+Dispatch on `$FORGE`. Watch commands can exit 0 on failure, so confirm every check with an explicit status query (or the web UI) before merging. If this change edits the pipeline itself, use **ci-cd** for it and confirm the expected jobs actually ran.
 
 | `$FORGE` | Command | Trap |
 |----------|---------|------|
@@ -335,3 +335,4 @@ content; run start and finish mode without it. Path:
 2. **Don't bundle unrelated work.** If mid-finish you notice a bug outside the branch's scope, file it (roadmap skill or an issue) - don't sneak it into the PR.
 3. **Plain ASCII only.** No em-dashes, no `--` substitutes, no curly quotes, no decorative emoji. Functional status markers (`[OK]`, `[FAIL]`, severity emoji in reports from delegated skills) are fine.
 4. **Keep the modes apart.** Start mode ends with a handoff, not implementation. Finish mode starts with verification, not committing new code. An explicit full-cycle request runs both back to back.
+5. **Read before edit.** Read each file in the current session before you modify it.
