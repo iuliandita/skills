@@ -428,8 +428,11 @@ test_source_checks() {
   g -C "$F/repo" checkout -q --detach
   expect_refused 4 "detached HEAD" "HEAD is detached"
   g -C "$F/repo" checkout -q main
-  g -C "$F/repo" remote set-url origin "$F/elsewhere.git"
-  expect_refused 4 "remote URL changed" "the remote URL is"
+  g -C "$F/repo" remote set-url origin "https://user:fixture-token@example.com/elsewhere.git"
+  expect_refused 4 "remote URL changed" "the remote URL (git config remote.origin.url) differs"
+  [[ "$ERR$(cat "$F/out")" != *fixture-token* ]] || fail "remote URL mismatch printed the URL's credentials"
+  isolated "$H" "$F/repo/install.sh" --update --json >"$F/out" 2>"$F/err" || true
+  ! grep -q -- fixture-token "$F/out" "$F/err" || fail "remote URL mismatch printed the URL's credentials with --json"
   g -C "$F/repo" remote set-url origin "$F/origin.git"
   g -C "$F/repo" config branch.main.remote upstream
   expect_refused 4 "upstream remote changed" "the upstream remote is 'upstream'"
