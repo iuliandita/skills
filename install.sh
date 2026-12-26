@@ -3030,7 +3030,9 @@ run_update() {
   [[ "$branch" == "$SAVED_SOURCE_BRANCH" ]] \
     || update_fail 4 "on branch $branch but the saved config says $SAVED_SOURCE_BRANCH"
   update_expect_config "$repo" "branch.$branch.remote" "$SAVED_SOURCE_REMOTE" "the upstream remote"
-  update_expect_config "$repo" "remote.$SAVED_SOURCE_REMOTE.url" "$SAVED_SOURCE_REMOTE_URL" "the remote URL"
+  # Never print either URL: it can carry a token.
+  [[ "$(ugit -C "$repo" config --get "remote.$SAVED_SOURCE_REMOTE.url" || true)" == "$SAVED_SOURCE_REMOTE_URL" ]] \
+    || update_fail 4 "the remote URL (git config remote.$SAVED_SOURCE_REMOTE.url) differs from source_remote_url in the saved config; checkout unchanged"
   update_expect_config "$repo" "branch.$branch.merge" "$SAVED_SOURCE_UPSTREAM" "the upstream branch"
   status="$(ugit -C "$repo" status --porcelain --untracked-files=all)" || update_fail 4 "git status failed in $repo"
   [[ -z "$status" ]] || update_fail 4 "$repo has uncommitted or untracked changes (${status%%$'\n'*}); checkout unchanged"
