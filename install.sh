@@ -2958,17 +2958,19 @@ ugit() {
 
 # Known reasons from git's messages on stdin, never the messages: they
 # can show the remote URL, its user or its path in any form. The list is in
-# English, so git runs with LC_ALL=C where this reads its messages.
+# English, so git runs with LANGUAGE=C where this reads its messages; LC_ALL=C
+# would also change the character set of the user's checkout filters.
 git_reasons() {
   local found
-  found="$(grep -oiE 'permission denied|authentication failed|could not read (username|password)|host key verification failed|could not resolve host(name)?|(could not|failed to) connect to|connection (refused|reset|timed out)|network is unreachable|repository not found|does not appear to be a git repository|couldn.t find remote ref|certificate|cannot lock ref|returned error: [0-9]{3}|index file corrupt|would be overwritten by merge|read-only file system|no space left on device' \
+  # Over HTTP git puts the URL inside the message: repository '<url>' not found.
+  found="$(sed "s/repository '.*' not found/repository not found/" | grep -oiE 'permission denied|authentication failed|could not read (username|password)|host key verification failed|could not resolve host(name)?|(could not|failed to) connect to|connection (refused|reset|closed)|(connection|operation) timed out|no route to host|network is unreachable|hung up unexpectedly|early eof|repository not found|does not appear to be a git repository|couldn.t find remote ref|certificate|cannot lock ref|returned error: [0-9]{3}|index file (corrupt|smaller than expected|open failed)|bad index version|unable to write new index file|would be overwritten by merge|read-only file system|no space left on device|disk quota exceeded' \
     | tr '[:upper:]' '[:lower:]' | sort -u | paste -sd, -)" || found=""
   printf '%s' "${found:+: ${found//,/, }}"
 }
 
 # Why git status fails in $1; ugit dropped the message.
 status_reasons() {
-  LC_ALL=C git -C "$1" status --porcelain 2>&1 >/dev/null 9>&- | git_reasons || true
+  LANGUAGE=C git -C "$1" status --porcelain 2>&1 >/dev/null 9>&- | git_reasons || true
 }
 
 UPDATE_FETCH_PID=""
@@ -3079,7 +3081,7 @@ run_update() {
   # timeout puts git in its own process group, out of reach of a signal sent
   # to this shell, and a trap would only run once it exits. Waiting on it as a
   # job lets a signal end the wait and be forwarded.
-  LC_ALL=C "$timeout_cmd" -k 10 "$timeout_s" git -C "$repo" -c core.hooksPath=/dev/null fetch --quiet --no-tags \
+  LANGUAGE=C "$timeout_cmd" -k 10 "$timeout_s" git -C "$repo" -c core.hooksPath=/dev/null fetch --quiet --no-tags \
     --no-recurse-submodules -- "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM" </dev/null 2>&7 7>&- 8<&- 9>&- &
   UPDATE_FETCH_PID=$!
   trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 130' INT
@@ -3118,7 +3120,7 @@ run_update() {
     [[ "$SAVED_VERIFY_SIGNATURE" != true ]] \
       || update_verify_commit "$repo" "$sha" "$old" "$timeout_cmd" "$timeout_s"
     ulog "fast-forwarding ${old:0:12}..${sha:0:12}"
-    if ! reasons="$(LC_ALL=C git -C "$repo" -c core.hooksPath=/dev/null merge --ff-only --quiet "$sha" </dev/null 2>&1 9>&- | git_reasons)"; then
+    if ! reasons="$(LANGUAGE=C git -C "$repo" -c core.hooksPath=/dev/null merge --ff-only --quiet "$sha" </dev/null 2>&1 9>&- | git_reasons)"; then
       head="$(ugit -C "$repo" rev-parse --verify HEAD 2>/dev/null)" || head=""
       status="$(ugit -C "$repo" status --porcelain --untracked-files=all 2>/dev/null)" || status="unknown"
       if [[ "$head" == "$old" && -z "$status" ]]; then

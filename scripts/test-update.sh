@@ -456,6 +456,8 @@ test_source_checks() {
   cp "$F/repo/.git/index" "$F/index"
   printf 'XXXX' | dd of="$F/repo/.git/index" conv=notrunc 2>/dev/null
   expect_refused 4 "corrupt index" "git status failed in $F/repo: index file corrupt; run it there"
+  : > "$F/repo/.git/index"
+  expect_refused 4 "truncated index" "git status failed in $F/repo: index file smaller than expected; run it there"
   cp "$F/index" "$F/repo/.git/index"
 
   g -C "$F/repo" "${GIT_ID[@]}" commit -q --allow-empty -m local
@@ -735,12 +737,13 @@ test_fetch_output_hides_the_remote() {
   mkdir "$F/helpers"
   cat > "$F/helpers/git-remote-leak" <<'EOF'
 #!/bin/sh
-# Like a translated git, English only in the C locale.
-[ "${LC_ALL:-}" = C ] || { echo "Zugriff verweigert" >&2; exit 1; }
+# Like a translated git, English only with translations off.
+[ "${LANGUAGE:-}" = C ] || { echo "Zugriff verweigert" >&2; exit 1; }
 echo "fatal: unable to access '$2/': Could not resolve host: fixture-token.invalid" >&2
 printf "fatal: '/srv/x\nfixture-token' does not appear to be a git repository\n" >&2
 echo "fixture-token@example.invalid: Permission denied (publickey)." >&2
 echo "fatal: unable to access '$2/': The requested URL returned error: 403" >&2
+echo "fatal: repository '$2/' not found" >&2
 exit 1
 EOF
   printf '#!/bin/sh\necho "hook: fixture-token" >&2\nexit 1\n' > "$F/helpers/fsmonitor"
@@ -748,7 +751,7 @@ EOF
   g -C "$F/repo" config branch.main.remote "$url"
   isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
   g -C "$F/repo" config core.fsmonitor "$F/helpers/fsmonitor"
-  expect_refused 5 "fetch error" ": could not resolve host, does not appear to be a git repository, permission denied, returned error: 403); run git fetch in" \
+  expect_refused 5 "fetch error" ": could not resolve host, does not appear to be a git repository, permission denied, repository not found, returned error: 403); run git fetch in" \
     PATH="$F/helpers:$SAFE_PATH" GIT_TRACE=1
   [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the remote: $OUT$ERR"
   for trace in 1 3 4; do
