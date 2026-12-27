@@ -515,11 +515,18 @@ test_fast_forward_failure_changes_nothing() {
   index="$(sha256sum < "$F/repo/.git/index")"
   work="$(tree_hash "$F/repo")"
   : > "$F/repo/.git/index.lock"
-  expect_refused 5 "ff-only merge failure" "fast-forward to [0-9a-f]* failed; $F/repo/.git/index.lock exists, .*; HEAD is still"
+  expect_refused 5 "ff-only merge failure" "fast-forward to [0-9a-f]* failed: $F/repo/.git/index.lock exists, .*; HEAD is still"
   [[ "$(repo_head)" == "$head" ]] || fail "ff failure moved HEAD"
   [[ "$(sha256sum < "$F/repo/.git/index")" == "$index" ]] || fail "ff failure changed the index"
   [[ "$(tree_hash "$F/repo")" == "$work" ]] || fail "ff failure changed the working tree"
   rm "$F/repo/.git/index.lock"
+
+  : > "$F/repo/.git/refs/heads/main.lock"
+  run_update
+  expect_rc 1 "ff-only ref lock"
+  grep -q 'failed partway: cannot lock ref; HEAD is' <<< "$ERR" || fail "ref lock not reported: $ERR"
+  rm "$F/repo/.git/refs/heads/main.lock"
+  g -C "$F/repo" reset -q --hard HEAD
 
   # A fast-forward that fails partway changes the tree: that is not exit 5.
   # Root writes into a read-only directory, so the case cannot be staged.
@@ -533,7 +540,7 @@ test_fast_forward_failure_changes_nothing() {
   run_update
   chmod 755 "$F/repo/skills/git"
   expect_rc 1 "partial fast-forward"
-  grep -q 'failed partway' <<< "$ERR" || fail "partial fast-forward not reported: $ERR"
+  grep -q 'failed partway: .*permission denied' <<< "$ERR" || fail "partial fast-forward not reported: $ERR"
   [[ "$(repo_head)" == "$head" ]] || fail "partial fast-forward moved HEAD"
   g -C "$F/repo" checkout -q -- .
   run_update
@@ -726,6 +733,20 @@ EOF
     run_update_json PATH="$F/helpers:$SAFE_PATH" GIT_TRACE=$trace
     expect_rc 5 "json fetch error with GIT_TRACE=$trace"
     [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the remote with --json, GIT_TRACE=$trace: $OUT$ERR"
+  done
+
+  # Tracing must not reach a fetch or an apply that succeeds either.
+  g -C "$F/repo" config --unset core.fsmonitor
+  url="https://user:fixture-token@example.invalid/skills.git"
+  g -C "$F/repo" config branch.main.remote "$url"
+  g -C "$F/repo" config "url.$F/origin.git.insteadOf" "$url"
+  isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+  for trace in 1 3 4; do
+    printf 'upstream\n' >> "$F/dev/skills/docker/SKILL.md"
+    publish
+    run_update_json GIT_TRACE=$trace GIT_TRACE2=$trace
+    expect_rc 0 "json update with GIT_TRACE=$trace"
+    [[ "$ERR$OUT" != *fixture-token* ]] || fail "an update printed the remote with GIT_TRACE=$trace: $OUT$ERR"
   done
 }
 
