@@ -813,16 +813,17 @@ EOF
   expect_refused 5 "fetch error from a missing repository" ": does not appear to be a git repository); run git fetch -- origin refs/heads/main in"
   g -C "$F/repo" remote set-url origin "$F/origin.git"
 
-  # A process that a checkout filter leaves behind must not hold the update.
+  # A process that a checkout filter leaves behind must not hold the update,
+  # and bytes that are not UTF-8 must not fail it.
   printf 'upstream\n' >> "$F/dev/skills/docker/SKILL.md"
   publish
   printf 'skills/docker/SKILL.md filter=x\n' > "$F/repo/.git/info/attributes"
   # shellcheck disable=SC2016
-  printf '#!/bin/sh\nsleep 60 </dev/null >/dev/null &\necho $! > "$HOME/filter.pid"\ncat\n' > "$F/helpers/smudge"
+  printf '#!/bin/sh\nsleep 60 </dev/null >/dev/null &\necho $! > "$HOME/filter.pid"\nprintf "\\377\\n" >&2\ncat\n' > "$F/helpers/smudge"
   chmod +x "$F/helpers/smudge"
   g -C "$F/repo" config filter.x.smudge "$F/helpers/smudge"
   isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
-  run_update
+  run_update LC_ALL=en_US.UTF-8
   expect_rc 0 "update with a filter that leaves a process"
   kill "$(cat "$H/filter.pid")" 2>/dev/null || fail "the update waited for a process the filter left behind"
   g -C "$F/repo" config --remove-section filter.x

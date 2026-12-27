@@ -3180,7 +3180,9 @@ run_update() {
     rc=0
     LANGUAGE=C git -C "$repo" -c core.hooksPath=/dev/null merge --ff-only --quiet "$sha" \
       </dev/null >&"$MSG_W" 2>&1 {MSG_W}>&- {MSG_R}<&- 9>&- || rc=$?
-    merge_err="$(tr -d '\000' <&"$MSG_R")"
+    # Filters can print any bytes, and a UTF-8 tr may refuse them.
+    merge_err=""
+    (( rc == 0 )) || merge_err="$(LC_ALL=C tr -d '\000' <&"$MSG_R")" || merge_err=""
     close_messages
     if (( rc != 0 )); then
       reasons="$(printf '%s' "$merge_err" | git_reasons)"
