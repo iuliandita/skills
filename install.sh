@@ -2914,10 +2914,25 @@ list_skills() {
 # 9 signature check, 10 missing tool; after it 1 failure, 6 skipped skills,
 # 8 exec failure.
 
-# A remote name, a config value or git's own errors can hold a URL, and a URL
-# can carry a token, so no update output shows one.
+# A remote, a config value or git's own errors can hold a URL, and a URL can
+# carry a token, so no update output shows one. A malformed URL may contain
+# spaces: it ends at the last quote on the line, or else with the line.
 mask_urls() {
-  sed -E 's#[A-Za-z][A-Za-z0-9+.-]*://[^[:space:]]*#<url>#g'
+  sed -E -e "s#[A-Za-z][A-Za-z0-9+.-]*://.*'#<url>'#" -e 's#[A-Za-z][A-Za-z0-9+.-]*://.*#<url>#' \
+    -e "s#[^[:space:]']*@[^[:space:]']*:[^[:space:]']+#<url>#g"
+}
+
+# Git quotes remotes in its errors, also with a URL decoded to a path.
+mask_git() {
+  sed -E "s#'.*'#'<masked>'#" | mask_urls
+}
+
+# A remote name as is; an address, which has a colon, only as a placeholder.
+remote_label() {
+  case "$1" in
+    *:*) printf '<url>' ;;
+    *) printf '%s' "$1" ;;
+  esac
 }
 
 ulog() {
@@ -2949,10 +2964,20 @@ ugit() {
 
 UPDATE_FETCH_PID=""
 
+# Stop the fetch on a signal, and show what git had already said.
+# shellcheck disable=SC2317,SC2329  # runs from the traps around the fetch
+stop_fetch() {
+  kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true
+  wait "$UPDATE_FETCH_PID" 2>/dev/null || true
+  mask_git <&8 >&2 || true
+  exit "$1"
+}
+
 update_expect_config() {
   local repo="$1" key="$2" want="$3" what="$4" value
   value="$(ugit -C "$repo" config --get "$key")" || value=""
-  [[ "$value" == "$want" ]] || update_fail 4 "$what is '$value' but the saved config says '$want'; checkout unchanged"
+  [[ "$value" == "$want" ]] \
+    || update_fail 4 "$what is '$(remote_label "$value")' but the saved config says '$(remote_label "$want")'; checkout unchanged"
 }
 
 # The saved config asked for a signature check: SHA must pass git verify-commit
@@ -2995,6 +3020,9 @@ run_update() {
   local cmd repo branch status old sha head rc timeout_cmd fetch_err
   trap 'exit 130' INT
   trap 'exit 143' TERM
+  # Git traces print remote URLs; 0 also overrides a trace2 target in gitconfig.
+  unset "${!GIT_TRACE@}" GIT_CURL_VERBOSE
+  export GIT_TRACE2=0 GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0
   # macOS package managers install GNU coreutils with a g prefix.
   if command -v timeout >/dev/null 2>&1; then
     timeout_cmd=timeout
@@ -3038,14 +3066,14 @@ run_update() {
   update_expect_config "$repo" "branch.$branch.remote" "$SAVED_SOURCE_REMOTE" "the upstream remote"
   # Never print either URL: it can carry a token.
   [[ "$(ugit -C "$repo" config --get "remote.$SAVED_SOURCE_REMOTE.url" || true)" == "$SAVED_SOURCE_REMOTE_URL" ]] \
-    || update_fail 4 "the remote URL (git config remote.$SAVED_SOURCE_REMOTE.url) differs from source_remote_url in the saved config; checkout unchanged"
+    || update_fail 4 "the remote URL (git config remote.$(remote_label "$SAVED_SOURCE_REMOTE").url) differs from source_remote_url in the saved config; checkout unchanged"
   update_expect_config "$repo" "branch.$branch.merge" "$SAVED_SOURCE_UPSTREAM" "the upstream branch"
   status="$(ugit -C "$repo" status --porcelain --untracked-files=all)" || update_fail 4 "git status failed in $repo"
   [[ -z "$status" ]] || update_fail 4 "$repo has uncommitted or untracked changes (${status%%$'\n'*}); checkout unchanged"
   old="$(ugit -C "$repo" rev-parse --verify HEAD)" || update_fail 4 "cannot resolve HEAD in $repo"
   ulog "source checks passed: $repo on $branch at ${old:0:12}"
 
-  ulog "fetching $SAVED_SOURCE_UPSTREAM from $SAVED_SOURCE_REMOTE (timeout ${timeout_s}s)"
+  ulog "fetching $SAVED_SOURCE_UPSTREAM from $(remote_label "$SAVED_SOURCE_REMOTE") (timeout ${timeout_s}s)"
   # Git's messages are kept in an unlinked file, so nothing stays behind on a
   # signal, and shown with URLs masked once the fetch ends.
   fetch_err="$(mktemp)" || update_fail 5 "cannot create a temporary file; check TMPDIR; checkout unchanged"
@@ -3058,8 +3086,8 @@ run_update() {
   "$timeout_cmd" -k 10 "$timeout_s" git -C "$repo" -c core.hooksPath=/dev/null fetch --quiet --no-tags \
     --no-recurse-submodules -- "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM" </dev/null 2>&7 7>&- 8<&- 9>&- &
   UPDATE_FETCH_PID=$!
-  trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 130' INT
-  trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 143' TERM
+  trap 'stop_fetch 130' INT
+  trap 'stop_fetch 143' TERM
   # A signal the shell ignores can still end the wait early; keep waiting
   # while the fetch runs so its exit status is the one mapped below.
   while :; do
@@ -3071,7 +3099,7 @@ run_update() {
   done
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  mask_urls <&8 >&2
+  mask_git <&8 >&2
   exec 7>&- 8<&-
   case "$rc" in
     0) ;;

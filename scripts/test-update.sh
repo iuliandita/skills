@@ -409,6 +409,7 @@ expect_refused() {
 }
 
 test_source_checks() {
+  local url
   new_fixture --tool claude
   printf 'x\n' >> "$F/repo/migrations.json"
   expect_refused 4 "dirty tracked file" "uncommitted or untracked changes"
@@ -436,9 +437,12 @@ test_source_checks() {
   g -C "$F/repo" remote set-url origin "$F/origin.git"
   g -C "$F/repo" config branch.main.remote upstream
   expect_refused 4 "upstream remote changed" "the upstream remote is 'upstream'"
-  g -C "$F/repo" config branch.main.remote "https://user:fixture-token@example.com/elsewhere.git"
-  expect_refused 4 "upstream remote is a URL" "the upstream remote is '<url>"
-  [[ "$ERR$OUT" != *fixture-token* ]] || fail "upstream remote mismatch printed the URL's credentials"
+  for url in "https://user:fixture-token@example.com/elsewhere.git" "https://user:a fixture-token@example.com/x.git" \
+    "fixture-token@example.com:elsewhere.git"; do
+    g -C "$F/repo" config branch.main.remote "$url"
+    expect_refused 4 "upstream remote is $url" "the upstream remote is '<url>'" GIT_TRACE=1 GIT_TRACE2=1
+    [[ "$ERR$OUT" != *fixture-token* ]] || fail "upstream remote mismatch printed the credentials in $url"
+  done
   g -C "$F/repo" config branch.main.remote origin
   g -C "$F/repo" config branch.main.merge refs/heads/other
   expect_refused 4 "upstream ref changed" "the upstream branch is"
@@ -698,22 +702,36 @@ EOF
 
 # Git's own fetch errors, and a saved remote that is a URL, must not show it.
 test_fetch_output_masks_urls() {
-  local url="leak::https://user:fixture-token@example.invalid/skills.git"
+  local url="leak::https://user:a fixture-token@example.invalid/skills.git" job rc=0
   new_fixture --tool claude
   mkdir "$F/helpers"
   cat > "$F/helpers/git-remote-leak" <<'EOF'
 #!/bin/sh
 echo "fatal: unable to access '$2/': refused" >&2
+echo "fatal: '/srv/fixture-token/x' does not appear to be a git repository" >&2
+echo "ssh: fixture-token@example.invalid:skills.git: refused" >&2
+[ -z "$LEAK_WAIT" ] || { : > "$LEAK_WAIT"; exec sleep 60; }
 exit 1
 EOF
   chmod +x "$F/helpers/git-remote-leak"
   g -C "$F/repo" config branch.main.remote "$url"
   isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
-  expect_refused 5 "fetch error with a URL" "unable to access '<url> refused" PATH="$F/helpers:$SAFE_PATH"
+  expect_refused 5 "fetch error with a URL" "unable to access '<masked>': refused" PATH="$F/helpers:$SAFE_PATH" GIT_TRACE=1
   [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the URL's credentials: $OUT$ERR"
   run_update_json PATH="$F/helpers:$SAFE_PATH"
   expect_rc 5 "json fetch error with a URL"
   [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the URL's credentials with --json"
+
+  # shellcheck disable=SC2016  # expands in the inner shell
+  isolated "$H" PATH="$F/helpers:$SAFE_PATH" LEAK_WAIT="$F/waiting" "$BASH" -c 'echo $$ > "$1"; exec "$2" --update' _ \
+    "$F/sig.pid" "$F/repo/install.sh" >"$F/sig.out" 2>&1 &
+  job=$!
+  for _ in $(seq 100); do [[ -e "$F/waiting" ]] && break; sleep 0.1; done
+  kill -TERM "$(cat "$F/sig.pid")"
+  wait "$job" || rc=$?
+  (( rc == 143 )) || fail "SIGTERM during a failing fetch exited $rc: $(cat "$F/sig.out")"
+  grep -q "unable to access '<masked>'" "$F/sig.out" || fail "SIGTERM lost git's message: $(cat "$F/sig.out")"
+  ! grep -q fixture-token "$F/sig.out" || fail "SIGTERM printed the URL's credentials"
 }
 
 test_updated_installer_runs_once_holding_the_lock() {
