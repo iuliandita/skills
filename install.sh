@@ -2984,9 +2984,39 @@ git_reasons() {
   printf '%s' "${found:+: ${found#, }}"
 }
 
+# Opens a file for git's messages as $MSG_W and $MSG_R. A file, because a pipe
+# would wait for every process git leaves behind; unlinked, so nothing stays on
+# a signal; free descriptors, because an ssh wrapper may read one the caller
+# opened; >| because mktemp made the file and noclobber may be set. If it
+# cannot be opened, git still runs and its messages are lost.
+MSG_W=""
+MSG_R=""
+open_messages() {
+  local file
+  file="$(mktemp 2>/dev/null)" || file=""
+  if [[ -n "$file" ]] && { exec {MSG_W}>|"$file"; } 2>/dev/null; then
+    if { exec {MSG_R}<"$file"; } 2>/dev/null; then
+      rm -f "$file"
+      return 0
+    fi
+    exec {MSG_W}>&-
+  fi
+  [[ -z "$file" ]] || rm -f "$file"
+  exec {MSG_W}>/dev/null
+  exec {MSG_R}</dev/null
+}
+
+close_messages() {
+  exec {MSG_W}>&-
+  exec {MSG_R}<&-
+}
+
 # Why git status fails in $1; ugit dropped the message.
 status_reasons() {
-  LANGUAGE=C git -C "$1" status --porcelain 2>&1 >/dev/null 9>&- | git_reasons || true
+  open_messages
+  LANGUAGE=C git -C "$1" status --porcelain >/dev/null 2>&"$MSG_W" {MSG_W}>&- {MSG_R}<&- 9>&- || true
+  git_reasons <&"$MSG_R"
+  close_messages
 }
 
 UPDATE_FETCH_PID=""
@@ -3035,7 +3065,7 @@ update_verify_commit() {
 
 run_update() {
   local timeout_s="${SKILLS_UPDATE_TIMEOUT:-300}" wait="${SKILLS_LOCK_WAIT:-0}"
-  local cmd repo branch status old sha head rc timeout_cmd fetch_err err_w err_r fetch_cmd reasons merge_err git_dir log
+  local cmd repo branch status old sha head rc timeout_cmd fetch_cmd reasons merge_err git_dir log
   trap 'exit 130' INT
   trap 'exit 143' TERM
   # macOS package managers install GNU coreutils with a g prefix.
@@ -3089,19 +3119,12 @@ run_update() {
   ulog "source checks passed: $repo on $branch at ${old:0:12}"
 
   ulog "fetching $SAVED_SOURCE_UPSTREAM from $(remote_label "$SAVED_SOURCE_REMOTE") (timeout ${timeout_s}s)"
-  # Git's messages go to an unlinked file, so nothing stays behind on a signal.
-  # Without one the fetch still runs, and a failure has no reasons. >| because
-  # mktemp made the file and the caller may have set noclobber.
-  fetch_err="$(mktemp 2>/dev/null)" || fetch_err=/dev/null
-  # Free descriptors, because an ssh wrapper may read one the caller opened.
-  exec {err_w}>|"$fetch_err"
-  exec {err_r}<"$fetch_err"
-  [[ "$fetch_err" == /dev/null ]] || rm -f "$fetch_err"
+  open_messages
   # timeout puts git in its own process group, out of reach of a signal sent
   # to this shell, and a trap would only run once it exits. Waiting on it as a
   # job lets a signal end the wait and be forwarded.
   LANGUAGE=C "$timeout_cmd" -k 10 "$timeout_s" git -C "$repo" -c core.hooksPath=/dev/null fetch --quiet --no-tags \
-    --no-recurse-submodules -- "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM" </dev/null 2>&"$err_w" {err_w}>&- {err_r}<&- 9>&- &
+    --no-recurse-submodules -- "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM" </dev/null 2>&"$MSG_W" {MSG_W}>&- {MSG_R}<&- 9>&- &
   UPDATE_FETCH_PID=$!
   trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 130' INT
   trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 143' TERM
@@ -3116,10 +3139,10 @@ run_update() {
   done
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  reasons="$(git_reasons <&"$err_r")"
-  exec {err_w}>&- {err_r}<&-
+  reasons="$(git_reasons <&"$MSG_R")"
+  close_messages
   fetch_cmd="git fetch"
-  [[ "$SAVED_SOURCE_REMOTE" == *:* ]] || fetch_cmd+=" -- $SAVED_SOURCE_REMOTE $SAVED_SOURCE_UPSTREAM"
+  [[ "$SAVED_SOURCE_REMOTE" == *:* ]] || printf -v fetch_cmd 'git fetch -- %q %q' "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM"
   case "$rc" in
     0) ;;
     124|137) update_fail 5 "fetch timed out after ${timeout_s}s; checkout unchanged" ;;
@@ -3141,8 +3164,14 @@ run_update() {
     [[ "$SAVED_VERIFY_SIGNATURE" != true ]] \
       || update_verify_commit "$repo" "$sha" "$old" "$timeout_cmd" "$timeout_s"
     ulog "fast-forwarding ${old:0:12}..${sha:0:12}"
-    if ! merge_err="$(LANGUAGE=C git -C "$repo" -c core.hooksPath=/dev/null merge --ff-only --quiet "$sha" </dev/null 2>&1 9>&-)"; then
-      reasons="$(git_reasons <<< "$merge_err")"
+    open_messages
+    rc=0
+    LANGUAGE=C git -C "$repo" -c core.hooksPath=/dev/null merge --ff-only --quiet "$sha" \
+      </dev/null >&"$MSG_W" 2>&1 {MSG_W}>&- {MSG_R}<&- 9>&- || rc=$?
+    merge_err="$(tr -d '\000' <&"$MSG_R")"
+    close_messages
+    if (( rc != 0 )); then
+      reasons="$(printf '%s' "$merge_err" | git_reasons)"
       git_dir="$(ugit -C "$repo" rev-parse --absolute-git-dir)" || git_dir="$repo/.git"
       head="$(ugit -C "$repo" rev-parse --verify HEAD 2>/dev/null)" || head=""
       status="$(ugit -C "$repo" status --porcelain --untracked-files=all 2>/dev/null)" || status="unknown"
@@ -3151,7 +3180,9 @@ run_update() {
       # The full message can hold a URL, so it goes to a private file next to
       # the config that has the same URL. mktemp keeps it private even where a
       # default ACL overrides the umask; macOS can also add an inherited ACL.
-      if log="$(mktemp "$git_dir/skills-update.log.XXXXXX" 2>/dev/null)" \
+      if [[ -d "$git_dir/skills-update.log" ]]; then
+        log=""
+      elif log="$(mktemp "$git_dir/skills-update.log.XXXXXX" 2>/dev/null)" \
         && ! { { [[ "$OSTYPE" != darwin* ]] || /bin/chmod -N "$log"; } && printf '%s\n' "$merge_err" >| "$log" && mv -f "$log" "$git_dir/skills-update.log"; } 2>/dev/null; then
         rm -f "$log"
         log=""
