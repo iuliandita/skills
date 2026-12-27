@@ -480,7 +480,8 @@ branch tracks a remote, then schedule the update:
    it was.
 6. Fast-forwards with `git merge --ff-only <sha>` (hooks disabled) and checks HEAD is that
    SHA. If the fast-forward fails partway and leaves the working tree changed, the run exits
-   1 instead of 5; restore the checkout to HEAD before the next run.
+   1 instead of 5; clean the checkout before the next run, but keep any edits you made
+   while it ran.
 7. Replaces itself with the checkout's own, now updated `install.sh`, which inherits the
    lock and applies the saved selection. New installer code therefore runs in the same
    locked run that fetched it.

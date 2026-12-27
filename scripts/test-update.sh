@@ -453,6 +453,10 @@ test_source_checks() {
   conf_set source_upstream ""
   expect_refused 4 "no saved upstream" "has no upstream branch"
   conf_set source_upstream refs/heads/main
+  cp "$F/repo/.git/index" "$F/index"
+  printf 'XXXX' | dd of="$F/repo/.git/index" conv=notrunc 2>/dev/null
+  expect_refused 4 "corrupt index" "git status failed in $F/repo: index file corrupt; run it there"
+  cp "$F/index" "$F/repo/.git/index"
 
   g -C "$F/repo" "${GIT_ID[@]}" commit -q --allow-empty -m local
   expect_refused 4 "ahead of upstream" "is not an ancestor of upstream"
@@ -524,9 +528,25 @@ test_fast_forward_failure_changes_nothing() {
   : > "$F/repo/.git/refs/heads/main.lock"
   run_update
   expect_rc 1 "ff-only ref lock"
-  grep -q 'failed partway: cannot lock ref; HEAD is' <<< "$ERR" || fail "ref lock not reported: $ERR"
+  grep -q 'failed: cannot lock ref; HEAD is' <<< "$ERR" || fail "ref lock not reported: $ERR"
   rm "$F/repo/.git/refs/heads/main.lock"
   g -C "$F/repo" reset -q --hard HEAD
+
+  # An edit made during the fetch is the user's: the message must not say to
+  # restore the checkout.
+  cat > "$F/upload-pack" <<EOF
+#!/bin/sh
+echo mine >> "$F/repo/skills/docker/SKILL.md"
+exec git-upload-pack "\$@"
+EOF
+  chmod +x "$F/upload-pack"
+  g -C "$F/repo" config remote.origin.uploadpack "$F/upload-pack"
+  run_update
+  expect_rc 1 "edit during the fetch"
+  grep -q 'failed: would be overwritten by merge; HEAD is .*keep your own edits' <<< "$ERR" || fail "edit during the fetch not reported: $ERR"
+  [[ "$(tail -n 1 "$F/repo/skills/docker/SKILL.md")" == mine ]] || fail "edit during the fetch was lost"
+  g -C "$F/repo" config --unset remote.origin.uploadpack
+  g -C "$F/repo" checkout -q -- .
 
   # A fast-forward that fails partway changes the tree: that is not exit 5.
   # Root writes into a read-only directory, so the case cannot be staged.
@@ -540,7 +560,7 @@ test_fast_forward_failure_changes_nothing() {
   run_update
   chmod 755 "$F/repo/skills/git"
   expect_rc 1 "partial fast-forward"
-  grep -q 'failed partway: .*permission denied' <<< "$ERR" || fail "partial fast-forward not reported: $ERR"
+  grep -q 'failed: .*permission denied.*; HEAD is' <<< "$ERR" || fail "partial fast-forward not reported: $ERR"
   [[ "$(repo_head)" == "$head" ]] || fail "partial fast-forward moved HEAD"
   g -C "$F/repo" checkout -q -- .
   run_update
@@ -715,6 +735,8 @@ test_fetch_output_hides_the_remote() {
   mkdir "$F/helpers"
   cat > "$F/helpers/git-remote-leak" <<'EOF'
 #!/bin/sh
+# Like a translated git, English only in the C locale.
+[ "${LC_ALL:-}" = C ] || { echo "Zugriff verweigert" >&2; exit 1; }
 echo "fatal: unable to access '$2/': Could not resolve host: fixture-token.invalid" >&2
 printf "fatal: '/srv/x\nfixture-token' does not appear to be a git repository\n" >&2
 echo "fixture-token@example.invalid: Permission denied (publickey)." >&2

@@ -2957,12 +2957,18 @@ ugit() {
 }
 
 # Known reasons from git's messages on stdin, never the messages: they
-# can show the remote URL, its user or its path in any form.
+# can show the remote URL, its user or its path in any form. The list is in
+# English, so git runs with LC_ALL=C where this reads its messages.
 git_reasons() {
   local found
   found="$(grep -oiE 'permission denied|authentication failed|could not read (username|password)|host key verification failed|could not resolve host(name)?|(could not|failed to) connect to|connection (refused|reset|timed out)|network is unreachable|repository not found|does not appear to be a git repository|couldn.t find remote ref|certificate|cannot lock ref|returned error: [0-9]{3}|index file corrupt|would be overwritten by merge|read-only file system|no space left on device' \
     | tr '[:upper:]' '[:lower:]' | sort -u | paste -sd, -)" || found=""
   printf '%s' "${found:+: ${found//,/, }}"
+}
+
+# Why git status fails in $1; ugit dropped the message.
+status_reasons() {
+  LC_ALL=C git -C "$1" status --porcelain 2>&1 >/dev/null 9>&- | git_reasons || true
 }
 
 UPDATE_FETCH_PID=""
@@ -3059,7 +3065,7 @@ run_update() {
   [[ "$(ugit -C "$repo" config --get "remote.$SAVED_SOURCE_REMOTE.url" || true)" == "$SAVED_SOURCE_REMOTE_URL" ]] \
     || update_fail 4 "the remote URL (git config remote.$(remote_label "$SAVED_SOURCE_REMOTE").url) differs from source_remote_url in the saved config; checkout unchanged"
   update_expect_config "$repo" "branch.$branch.merge" "$SAVED_SOURCE_UPSTREAM" "the upstream branch"
-  status="$(ugit -C "$repo" status --porcelain --untracked-files=all)" || update_fail 4 "git status failed in $repo; run it there to see why"
+  status="$(ugit -C "$repo" status --porcelain --untracked-files=all)" || update_fail 4 "git status failed in $repo$(status_reasons "$repo"); run it there to see git's own message; checkout unchanged"
   [[ -z "$status" ]] || update_fail 4 "$repo has uncommitted or untracked changes (${status%%$'\n'*}); checkout unchanged"
   old="$(ugit -C "$repo" rev-parse --verify HEAD)" || update_fail 4 "cannot resolve HEAD in $repo"
   ulog "source checks passed: $repo on $branch at ${old:0:12}"
@@ -3073,7 +3079,7 @@ run_update() {
   # timeout puts git in its own process group, out of reach of a signal sent
   # to this shell, and a trap would only run once it exits. Waiting on it as a
   # job lets a signal end the wait and be forwarded.
-  "$timeout_cmd" -k 10 "$timeout_s" git -C "$repo" -c core.hooksPath=/dev/null fetch --quiet --no-tags \
+  LC_ALL=C "$timeout_cmd" -k 10 "$timeout_s" git -C "$repo" -c core.hooksPath=/dev/null fetch --quiet --no-tags \
     --no-recurse-submodules -- "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM" </dev/null 2>&7 7>&- 8<&- 9>&- &
   UPDATE_FETCH_PID=$!
   trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 130' INT
@@ -3112,7 +3118,7 @@ run_update() {
     [[ "$SAVED_VERIFY_SIGNATURE" != true ]] \
       || update_verify_commit "$repo" "$sha" "$old" "$timeout_cmd" "$timeout_s"
     ulog "fast-forwarding ${old:0:12}..${sha:0:12}"
-    if ! reasons="$(git -C "$repo" -c core.hooksPath=/dev/null merge --ff-only --quiet "$sha" </dev/null 2>&1 9>&- | git_reasons)"; then
+    if ! reasons="$(LC_ALL=C git -C "$repo" -c core.hooksPath=/dev/null merge --ff-only --quiet "$sha" </dev/null 2>&1 9>&- | git_reasons)"; then
       head="$(ugit -C "$repo" rev-parse --verify HEAD 2>/dev/null)" || head=""
       status="$(ugit -C "$repo" status --porcelain --untracked-files=all 2>/dev/null)" || status="unknown"
       if [[ "$head" == "$old" && -z "$status" ]]; then
@@ -3120,7 +3126,7 @@ run_update() {
         [[ ! -e "$lock" ]] || reasons=": $lock exists, so another git process is running or one crashed"
         update_fail 5 "fast-forward to ${sha:0:12} failed$reasons; HEAD is still ${old:0:12} and the working tree is unchanged"
       fi
-      update_fail 1 "fast-forward to ${sha:0:12} failed partway$reasons; HEAD is ${head:-unknown} and the working tree may be partly updated; it was clean before, so restore it to HEAD, then rerun install.sh --update"
+      update_fail 1 "fast-forward to ${sha:0:12} failed$reasons; HEAD is ${head:-unknown} and the working tree may hold part of the update or edits made while it ran; check git status and git diff in $repo and keep your own edits before you clean it, then rerun install.sh --update"
     fi
   fi
   head="$(ugit -C "$repo" rev-parse --verify HEAD)" || head=""
@@ -3511,7 +3517,7 @@ sys.exit((a.st_dev, a.st_ino) != (b.st_dev, b.st_ino))' "$(install_lock_dir)/ins
     || update_fail 1 "$SCRIPT_DIR is not the saved checkout $SAVED_SOURCE_REPO"
   head="$(ugit -C "$repo" rev-parse --verify HEAD 2>/dev/null)" || head=""
   [[ "$head" == "$new" ]] || update_fail 1 "HEAD is ${head:-unknown}, not $new; rerun install.sh --update"
-  status="$(ugit -C "$repo" status --porcelain --untracked-files=all)" || update_fail 1 "git status failed in $repo; HEAD is at $new"
+  status="$(ugit -C "$repo" status --porcelain --untracked-files=all)" || update_fail 1 "git status failed in $repo$(status_reasons "$repo"); HEAD is at $new"
   [[ -z "$status" ]] || update_fail 1 "$repo changed during the update; HEAD is at $new; clean it and rerun install.sh --update"
 
   ulog "applying ${new:0:12} with $SAVED_CONFIG_PATH"
