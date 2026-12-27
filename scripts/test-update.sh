@@ -515,7 +515,7 @@ test_fast_forward_failure_changes_nothing() {
   index="$(sha256sum < "$F/repo/.git/index")"
   work="$(tree_hash "$F/repo")"
   : > "$F/repo/.git/index.lock"
-  expect_refused 5 "ff-only merge failure" "fast-forward to [0-9a-f]* failed; HEAD is still"
+  expect_refused 5 "ff-only merge failure" "fast-forward to [0-9a-f]* failed; $F/repo/.git/index.lock exists, .*; HEAD is still"
   [[ "$(repo_head)" == "$head" ]] || fail "ff failure moved HEAD"
   [[ "$(sha256sum < "$F/repo/.git/index")" == "$index" ]] || fail "ff failure changed the index"
   [[ "$(tree_hash "$F/repo")" == "$work" ]] || fail "ff failure changed the working tree"
@@ -703,7 +703,7 @@ EOF
 # Git's stderr can show the remote in many forms, so only known reasons of a
 # failed fetch are printed. A saved remote may itself be an address.
 test_fetch_output_hides_the_remote() {
-  local url="leak::https://user:a fixture-token@example.invalid/skills.git"
+  local trace url="leak::https://user:a fixture-token@example.invalid/skills.git"
   new_fixture --tool claude
   mkdir "$F/helpers"
   cat > "$F/helpers/git-remote-leak" <<'EOF'
@@ -711,6 +711,7 @@ test_fetch_output_hides_the_remote() {
 echo "fatal: unable to access '$2/': Could not resolve host: fixture-token.invalid" >&2
 printf "fatal: '/srv/x\nfixture-token' does not appear to be a git repository\n" >&2
 echo "fixture-token@example.invalid: Permission denied (publickey)." >&2
+echo "fatal: unable to access '$2/': The requested URL returned error: 403" >&2
 exit 1
 EOF
   printf '#!/bin/sh\necho "hook: fixture-token" >&2\nexit 1\n' > "$F/helpers/fsmonitor"
@@ -718,12 +719,14 @@ EOF
   g -C "$F/repo" config branch.main.remote "$url"
   isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
   g -C "$F/repo" config core.fsmonitor "$F/helpers/fsmonitor"
-  expect_refused 5 "fetch error" ": could not resolve host, does not appear to be a git repository, permission denied); run git fetch in" \
+  expect_refused 5 "fetch error" ": could not resolve host, does not appear to be a git repository, permission denied, returned error: 403); run git fetch in" \
     PATH="$F/helpers:$SAFE_PATH" GIT_TRACE=1
   [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the remote: $OUT$ERR"
-  run_update_json PATH="$F/helpers:$SAFE_PATH" GIT_TRACE=1
-  expect_rc 5 "json fetch error"
-  [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the remote with --json: $OUT$ERR"
+  for trace in 1 3 4; do
+    run_update_json PATH="$F/helpers:$SAFE_PATH" GIT_TRACE=$trace
+    expect_rc 5 "json fetch error with GIT_TRACE=$trace"
+    [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the remote with --json, GIT_TRACE=$trace: $OUT$ERR"
+  done
 }
 
 test_updated_installer_runs_once_holding_the_lock() {

@@ -2946,16 +2946,17 @@ harden_git() {
 
 # Git for the update paths, without fd 9: a daemon git starts (fsmonitor, auto
 # gc or maintenance) must not keep holding the installer lock. Its stderr can
-# show the remote URL, and a URL can carry a token, so it is dropped.
+# show the remote URL, and a URL can carry a token, so it is dropped. GIT_TRACE
+# can name fd 3 or 4, where --json keeps the real output, so those are closed.
 ugit() {
-  git "$@" 2>/dev/null 9>&-
+  git "$@" 2>/dev/null 3>&- 4>&- 9>&-
 }
 
 # Known reasons from git's fetch messages on stdin, never the messages: they
 # can show the remote URL, its user or its path in any form.
 fetch_reasons() {
   local found
-  found="$(grep -oiE 'permission denied|authentication failed|could not read (username|password)|host key verification failed|could not resolve host(name)?|connection (refused|reset|timed out)|network is unreachable|repository not found|does not appear to be a git repository|couldn.t find remote ref|certificate|cannot lock ref|no space left on device' \
+  found="$(grep -oiE 'permission denied|authentication failed|could not read (username|password)|host key verification failed|could not resolve host(name)?|connection (refused|reset|timed out)|network is unreachable|repository not found|does not appear to be a git repository|couldn.t find remote ref|certificate|cannot lock ref|returned error: [0-9]{3}|no space left on device' \
     | tr '[:upper:]' '[:lower:]' | sort -u | paste -sd, -)" || found=""
   printf '%s' "${found:+: ${found//,/, }}"
 }
@@ -2997,7 +2998,7 @@ update_verify_commit() {
     || update_fail 10 "$program is required to check the $format signature on upstream ${sha:0:12} (the saved config requires a signature); install it and rerun; HEAD is still ${old:0:12}; checkout unchanged"
   ulog "verifying the $format signature on ${sha:0:12} (timeout ${timeout_s}s)"
   "$timeout_cmd" -k 10 "$timeout_s" env GIT_TRACE=0 GIT_TRACE2=0 GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0 \
-    git -C "$repo" verify-commit "$sha" </dev/null 9>&- || rc=$?
+    git -C "$repo" verify-commit "$sha" </dev/null 3>&- 4>&- 9>&- || rc=$?
   case "$rc" in
     0) ulog "signature accepted on ${sha:0:12}" ;;
     124|137) update_fail 9 "the signature check on upstream ${sha:0:12} timed out after ${timeout_s}s; HEAD is still ${old:0:12}; checkout unchanged" ;;
@@ -3007,7 +3008,7 @@ update_verify_commit() {
 
 run_update() {
   local timeout_s="${SKILLS_UPDATE_TIMEOUT:-300}" wait="${SKILLS_LOCK_WAIT:-0}"
-  local cmd repo branch status old sha head rc timeout_cmd fetch_err reasons
+  local cmd repo branch status old sha head rc timeout_cmd fetch_err reasons lock
   trap 'exit 130' INT
   trap 'exit 143' TERM
   # macOS package managers install GNU coreutils with a g prefix.
@@ -3070,7 +3071,7 @@ run_update() {
   # to this shell, and a trap would only run once it exits. Waiting on it as a
   # job lets a signal end the wait and be forwarded.
   "$timeout_cmd" -k 10 "$timeout_s" git -C "$repo" -c core.hooksPath=/dev/null fetch --quiet --no-tags \
-    --no-recurse-submodules -- "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM" </dev/null 2>&7 7>&- 8<&- 9>&- &
+    --no-recurse-submodules -- "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM" </dev/null 2>&7 3>&- 4>&- 7>&- 8<&- 9>&- &
   UPDATE_FETCH_PID=$!
   trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 130' INT
   trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 143' TERM
@@ -3112,9 +3113,15 @@ run_update() {
       head="$(ugit -C "$repo" rev-parse --verify HEAD 2>/dev/null)" || head=""
       status="$(ugit -C "$repo" status --porcelain --untracked-files=all 2>/dev/null)" || status="unknown"
       if [[ "$head" == "$old" && -z "$status" ]]; then
-        update_fail 5 "fast-forward to ${sha:0:12} failed; HEAD is still ${old:0:12} and the working tree is unchanged"
+        lock="$(ugit -C "$repo" rev-parse --absolute-git-dir)/index.lock"
+        if [[ -e "$lock" ]]; then
+          reasons="; $lock exists, so another git process is running or one crashed"
+        else
+          reasons="; run git merge --ff-only FETCH_HEAD in $repo to see git's own message"
+        fi
+        update_fail 5 "fast-forward to ${sha:0:12} failed$reasons; HEAD is still ${old:0:12} and the working tree is unchanged"
       fi
-      update_fail 1 "fast-forward to ${sha:0:12} failed partway; HEAD is ${head:-unknown} and the working tree may be partly updated; it was clean before, so restore it to HEAD, then rerun install.sh --update"
+      update_fail 1 "fast-forward to ${sha:0:12} failed partway; HEAD is ${head:-unknown} and the working tree may be partly updated; it was clean before, so restore it to HEAD, then run git merge --ff-only FETCH_HEAD to see git's own message, or rerun install.sh --update"
     fi
   fi
   head="$(ugit -C "$repo" rev-parse --verify HEAD)" || head=""
