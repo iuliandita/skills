@@ -3090,10 +3090,11 @@ run_update() {
 
   ulog "fetching $SAVED_SOURCE_UPSTREAM from $(remote_label "$SAVED_SOURCE_REMOTE") (timeout ${timeout_s}s)"
   # Git's messages go to an unlinked file, so nothing stays behind on a signal.
-  # Without one the fetch still runs, and a failure has no reasons.
+  # Without one the fetch still runs, and a failure has no reasons. >| because
+  # mktemp made the file and the caller may have set noclobber.
   fetch_err="$(mktemp 2>/dev/null)" || fetch_err=/dev/null
   # Free descriptors, because an ssh wrapper may read one the caller opened.
-  exec {err_w}>"$fetch_err"
+  exec {err_w}>|"$fetch_err"
   exec {err_r}<"$fetch_err"
   [[ "$fetch_err" == /dev/null ]] || rm -f "$fetch_err"
   # timeout puts git in its own process group, out of reach of a signal sent
@@ -3118,7 +3119,7 @@ run_update() {
   reasons="$(git_reasons <&"$err_r")"
   exec {err_w}>&- {err_r}<&-
   fetch_cmd="git fetch"
-  [[ "$SAVED_SOURCE_REMOTE" == *:* ]] || fetch_cmd+=" $SAVED_SOURCE_REMOTE $SAVED_SOURCE_UPSTREAM"
+  [[ "$SAVED_SOURCE_REMOTE" == *:* ]] || fetch_cmd+=" -- $SAVED_SOURCE_REMOTE $SAVED_SOURCE_UPSTREAM"
   case "$rc" in
     0) ;;
     124|137) update_fail 5 "fetch timed out after ${timeout_s}s; checkout unchanged" ;;
@@ -3151,7 +3152,7 @@ run_update() {
       # the config that has the same URL. mktemp keeps it private even where a
       # default ACL overrides the umask; macOS can also add an inherited ACL.
       if log="$(mktemp "$git_dir/skills-update.log.XXXXXX" 2>/dev/null)" \
-        && ! { { [[ "$OSTYPE" != darwin* ]] || /bin/chmod -N "$log"; } && printf '%s\n' "$merge_err" > "$log" && mv -f "$log" "$git_dir/skills-update.log"; } 2>/dev/null; then
+        && ! { { [[ "$OSTYPE" != darwin* ]] || /bin/chmod -N "$log"; } && printf '%s\n' "$merge_err" >| "$log" && mv -f "$log" "$git_dir/skills-update.log"; } 2>/dev/null; then
         rm -f "$log"
         log=""
       fi

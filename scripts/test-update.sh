@@ -555,7 +555,7 @@ EOF
   g -C "$F/repo" config filter.x.required true
   g -C "$F/repo" config filter.x.clean cat
   g -C "$F/repo" config filter.x.smudge 'echo "https://user:fixture-token@example.invalid" >&2; false'
-  run_update
+  run_update SHELLOPTS=noclobber
   expect_rc 1 "failed checkout filter"
   grep -q 'failed: checkout filter failed (' <<< "$ERR" || fail "failed checkout filter not reported: $ERR"
   [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed checkout filter printed a URL: $OUT$ERR"
@@ -797,10 +797,12 @@ EOF
   isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
   run_update TMPDIR="$F/missing"
   expect_rc 0 "update without a usable TMPDIR"
+  run_update SHELLOPTS=noclobber
+  expect_rc 0 "update with noclobber set"
   g -C "$F/repo" remote set-url origin "$F/gone.git"
   isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
-  expect_refused 5 "fetch error without a usable TMPDIR" "(exit [0-9]*); run git fetch origin refs/heads/main in" TMPDIR="$F/missing"
-  expect_refused 5 "fetch error from a missing repository" ": does not appear to be a git repository); run git fetch origin refs/heads/main in"
+  expect_refused 5 "fetch error without a usable TMPDIR" "(exit [0-9]*); run git fetch -- origin refs/heads/main in" TMPDIR="$F/missing"
+  expect_refused 5 "fetch error from a missing repository" ": does not appear to be a git repository); run git fetch -- origin refs/heads/main in"
   g -C "$F/repo" remote set-url origin "$F/origin.git"
 
   # An ssh wrapper can read a credential from a descriptor the caller opened.
