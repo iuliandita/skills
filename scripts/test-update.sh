@@ -521,7 +521,7 @@ test_fast_forward_failure_changes_nothing() {
   index="$(sha256sum < "$F/repo/.git/index")"
   work="$(tree_hash "$F/repo")"
   : > "$F/repo/.git/index.lock"
-  expect_refused 5 "ff-only merge failure" "fast-forward to [0-9a-f]* failed: $F/repo/.git/index.lock exists, .*; HEAD is still"
+  expect_refused 5 "ff-only merge failure" "fast-forward to [0-9a-f]* failed: $F/repo/.git/index.lock exists, .* (git's own message is in $F/repo/.git/skills-update.log); HEAD is still"
   [[ "$(repo_head)" == "$head" ]] || fail "ff failure moved HEAD"
   [[ "$(sha256sum < "$F/repo/.git/index")" == "$index" ]] || fail "ff failure changed the index"
   [[ "$(tree_hash "$F/repo")" == "$work" ]] || fail "ff failure changed the working tree"
@@ -530,7 +530,7 @@ test_fast_forward_failure_changes_nothing() {
   : > "$F/repo/.git/refs/heads/main.lock"
   run_update
   expect_rc 1 "ff-only ref lock"
-  grep -q 'failed: cannot lock ref; HEAD is' <<< "$ERR" || fail "ref lock not reported: $ERR"
+  grep -q 'failed: cannot lock ref (git.s own message is in .*); HEAD is' <<< "$ERR" || fail "ref lock not reported: $ERR"
   rm "$F/repo/.git/refs/heads/main.lock"
   g -C "$F/repo" reset -q --hard HEAD
 
@@ -545,9 +545,24 @@ EOF
   g -C "$F/repo" config remote.origin.uploadpack "$F/upload-pack"
   run_update
   expect_rc 1 "edit during the fetch"
-  grep -q 'failed: would be overwritten by merge; HEAD is .*keep your own edits' <<< "$ERR" || fail "edit during the fetch not reported: $ERR"
+  grep -q 'failed: would be overwritten by merge (.*); HEAD is .*keep your own edits' <<< "$ERR" || fail "edit during the fetch not reported: $ERR"
   [[ "$(tail -n 1 "$F/repo/skills/docker/SKILL.md")" == mine ]] || fail "edit during the fetch was lost"
   g -C "$F/repo" config --unset remote.origin.uploadpack
+  g -C "$F/repo" checkout -q -- .
+
+  # A checkout filter can print anything, so only the log has its message.
+  printf 'skills/docker/SKILL.md filter=x\n' > "$F/repo/.git/info/attributes"
+  g -C "$F/repo" config filter.x.required true
+  g -C "$F/repo" config filter.x.clean cat
+  g -C "$F/repo" config filter.x.smudge 'echo "https://user:fixture-token@example.invalid" >&2; false'
+  run_update
+  expect_rc 1 "failed checkout filter"
+  grep -q 'failed: checkout filter failed (' <<< "$ERR" || fail "failed checkout filter not reported: $ERR"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed checkout filter printed a URL: $OUT$ERR"
+  grep -q fixture-token "$F/repo/.git/skills-update.log" || fail "the log lacks git's own message"
+  [[ "$(ls -l "$F/repo/.git/skills-update.log")" == -rw-------* ]] || fail "the log is not private"
+  g -C "$F/repo" config --remove-section filter.x
+  rm "$F/repo/.git/info/attributes"
   g -C "$F/repo" checkout -q -- .
 
   # A fast-forward that fails partway changes the tree: that is not exit 5.
@@ -773,6 +788,19 @@ EOF
     expect_rc 0 "json update with GIT_TRACE=$trace"
     [[ "$ERR$OUT" != *fixture-token* ]] || fail "an update printed the remote with GIT_TRACE=$trace: $OUT$ERR"
   done
+
+  # An ssh wrapper can read a credential from a descriptor the caller opened.
+  cat > "$F/helpers/upload-pack" <<'EOF'
+#!/bin/sh
+[ "$(cat <&7)$(cat <&8)" = ab ] || exit 1
+exec git-upload-pack "$@"
+EOF
+  chmod +x "$F/helpers/upload-pack"
+  g -C "$F/repo" config remote.origin.uploadpack "$F/helpers/upload-pack"
+  g -C "$F/repo" config branch.main.remote origin
+  isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+  run_update 7< <(printf a) 8< <(printf b)
+  expect_rc 0 "descriptors 7 and 8 reach the fetch"
 }
 
 test_updated_installer_runs_once_holding_the_lock() {

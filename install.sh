@@ -2962,8 +2962,11 @@ ugit() {
 # would also change the character set of the user's checkout filters.
 git_reasons() {
   local found
-  # Over HTTP git puts the URL inside the message: repository '<url>' not found.
-  found="$(sed "s/repository '.*' not found/repository not found/" | grep -oiE 'permission denied|authentication failed|could not read (username|password)|host key verification failed|could not resolve host(name)?|(could not|failed to) connect to|connection (refused|reset|closed)|(connection|operation) timed out|no route to host|network is unreachable|hung up unexpectedly|early eof|repository not found|does not appear to be a git repository|couldn.t find remote ref|certificate|cannot lock ref|returned error: [0-9]{3}|index file (corrupt|smaller than expected|open failed)|bad index version|unable to write new index file|would be overwritten by merge|read-only file system|no space left on device|disk quota exceeded' \
+  # The messages can hold any bytes, which a UTF-8 sed or grep may refuse.
+  local -x LC_ALL=C
+  # Git puts the URL or the filter's name inside these messages.
+  found="$(sed -e "s/repository '.*' not found/repository not found/" -e "s/smudge filter .* failed/checkout filter failed/" \
+    | grep -aoiE 'checkout filter failed|permission denied|authentication failed|could not read (username|password)|host key verification failed|could not resolve host(name)?|(could not|failed to) connect to|connection (refused|reset|closed)|(connection|operation) timed out|no route to host|network is unreachable|hung up unexpectedly|early eof|repository not found|does not appear to be a git repository|couldn.t find remote ref|certificate|cannot lock ref|returned error: [0-9]{3}|index file (corrupt|smaller than expected|open failed)|bad index version|unable to write new index file|would be overwritten by merge|read-only file system|no space left on device|disk quota exceeded' \
     | tr '[:upper:]' '[:lower:]' | sort -u | paste -sd, -)" || found=""
   printf '%s' "${found:+: ${found//,/, }}"
 }
@@ -3019,7 +3022,7 @@ update_verify_commit() {
 
 run_update() {
   local timeout_s="${SKILLS_UPDATE_TIMEOUT:-300}" wait="${SKILLS_LOCK_WAIT:-0}"
-  local cmd repo branch status old sha head rc timeout_cmd fetch_err reasons lock
+  local cmd repo branch status old sha head rc timeout_cmd fetch_err err_w err_r reasons merge_err git_dir
   trap 'exit 130' INT
   trap 'exit 143' TERM
   # macOS package managers install GNU coreutils with a g prefix.
@@ -3075,14 +3078,15 @@ run_update() {
   ulog "fetching $SAVED_SOURCE_UPSTREAM from $(remote_label "$SAVED_SOURCE_REMOTE") (timeout ${timeout_s}s)"
   # Git's messages go to an unlinked file, so nothing stays behind on a signal.
   fetch_err="$(mktemp)" || update_fail 5 "cannot create a temporary file; check TMPDIR; checkout unchanged"
-  exec 7>"$fetch_err"
-  exec 8<"$fetch_err"
+  # Free descriptors, because an ssh wrapper may read one the caller opened.
+  exec {err_w}>"$fetch_err"
+  exec {err_r}<"$fetch_err"
   rm -f "$fetch_err"
   # timeout puts git in its own process group, out of reach of a signal sent
   # to this shell, and a trap would only run once it exits. Waiting on it as a
   # job lets a signal end the wait and be forwarded.
   LANGUAGE=C "$timeout_cmd" -k 10 "$timeout_s" git -C "$repo" -c core.hooksPath=/dev/null fetch --quiet --no-tags \
-    --no-recurse-submodules -- "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM" </dev/null 2>&7 7>&- 8<&- 9>&- &
+    --no-recurse-submodules -- "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM" </dev/null 2>&"$err_w" {err_w}>&- {err_r}<&- 9>&- &
   UPDATE_FETCH_PID=$!
   trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 130' INT
   trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 143' TERM
@@ -3097,8 +3101,8 @@ run_update() {
   done
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  reasons="$(git_reasons <&8)"
-  exec 7>&- 8<&-
+  reasons="$(git_reasons <&"$err_r")"
+  exec {err_w}>&- {err_r}<&-
   case "$rc" in
     0) ;;
     124|137) update_fail 5 "fetch timed out after ${timeout_s}s; checkout unchanged" ;;
@@ -3120,12 +3124,19 @@ run_update() {
     [[ "$SAVED_VERIFY_SIGNATURE" != true ]] \
       || update_verify_commit "$repo" "$sha" "$old" "$timeout_cmd" "$timeout_s"
     ulog "fast-forwarding ${old:0:12}..${sha:0:12}"
-    if ! reasons="$(LANGUAGE=C git -C "$repo" -c core.hooksPath=/dev/null merge --ff-only --quiet "$sha" </dev/null 2>&1 9>&- | git_reasons)"; then
+    if ! merge_err="$(LANGUAGE=C git -C "$repo" -c core.hooksPath=/dev/null merge --ff-only --quiet "$sha" </dev/null 2>&1 9>&-)"; then
+      reasons="$(git_reasons <<< "$merge_err")"
+      git_dir="$(ugit -C "$repo" rev-parse --absolute-git-dir)" || git_dir="$repo/.git"
       head="$(ugit -C "$repo" rev-parse --verify HEAD 2>/dev/null)" || head=""
       status="$(ugit -C "$repo" status --porcelain --untracked-files=all 2>/dev/null)" || status="unknown"
+      [[ ! -e "$git_dir/index.lock" ]] \
+        || reasons=": $git_dir/index.lock exists, so another git process is running or one crashed"
+      # The full message can hold a URL, so it goes to a private file next to
+      # the config that has the same URL.
+      if (umask 077; rm -f "$git_dir/skills-update.log" && printf '%s\n' "$merge_err" > "$git_dir/skills-update.log") 2>/dev/null; then
+        reasons+=" (git's own message is in $git_dir/skills-update.log)"
+      fi
       if [[ "$head" == "$old" && -z "$status" ]]; then
-        lock="$(ugit -C "$repo" rev-parse --absolute-git-dir)/index.lock"
-        [[ ! -e "$lock" ]] || reasons=": $lock exists, so another git process is running or one crashed"
         update_fail 5 "fast-forward to ${sha:0:12} failed$reasons; HEAD is still ${old:0:12} and the working tree is unchanged"
       fi
       update_fail 1 "fast-forward to ${sha:0:12} failed$reasons; HEAD is ${head:-unknown} and the working tree may hold part of the update or edits made while it ran; check git status and git diff in $repo and keep your own edits before you clean it, then rerun install.sh --update"
