@@ -528,9 +528,10 @@ test_fast_forward_failure_changes_nothing() {
   rm "$F/repo/.git/index.lock"
 
   : > "$F/repo/.git/refs/heads/main.lock"
-  run_update
+  run_update TMPDIR="$F/missing"
   expect_rc 1 "ff-only ref lock"
   grep -q 'failed: cannot lock ref (git.s own message is in .*); HEAD is' <<< "$ERR" || fail "ref lock not reported: $ERR"
+  grep -q 'cannot lock ref' "$F/repo/.git/skills-update.log" || fail "the log lacks the ref lock"
   rm "$F/repo/.git/refs/heads/main.lock"
   g -C "$F/repo" reset -q --hard HEAD
 
@@ -767,7 +768,7 @@ EOF
   g -C "$F/repo" config branch.main.remote "$url"
   isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
   g -C "$F/repo" config core.fsmonitor "$F/helpers/fsmonitor"
-  expect_refused 5 "fetch error" ": could not resolve host, does not appear to be a git repository, permission denied, repository not found, returned error: 403); run git fetch in" \
+  expect_refused 5 "fetch error" ": could not resolve host, does not appear to be a git repository, permission denied, repository not found, returned error: 403); run git fetch -- \"\$(git config branch.main.remote)\" refs/heads/main in" \
     PATH="$F/helpers:$SAFE_PATH" GIT_TRACE=1
   [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the remote: $OUT$ERR"
   for trace in 1 3 4; do
@@ -801,7 +802,7 @@ EOF
   expect_rc 0 "update with noclobber set"
   g -C "$F/repo" remote set-url origin "$F/gone.git"
   isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
-  expect_refused 5 "fetch error without a usable TMPDIR" "(exit [0-9]*); run git fetch -- origin refs/heads/main in" TMPDIR="$F/missing"
+  expect_refused 5 "fetch error without a usable TMPDIR" ": does not appear to be a git repository); run git fetch -- origin refs/heads/main in" TMPDIR="$F/missing"
   expect_refused 5 "fetch error from a missing repository" ": does not appear to be a git repository); run git fetch -- origin refs/heads/main in"
   g -C "$F/repo" remote set-url origin "$F/origin.git"
 
