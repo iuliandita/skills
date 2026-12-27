@@ -3070,6 +3070,8 @@ update_verify_commit() {
 run_update() {
   local timeout_s="${SKILLS_UPDATE_TIMEOUT:-300}" wait="${SKILLS_LOCK_WAIT:-0}"
   local cmd repo branch status old sha head rc timeout_cmd fetch_cmd reasons merge_err git_dir log
+  # An inherited xtrace would print the saved remote URL.
+  { set +x; } 2>/dev/null
   trap 'exit 130' INT
   trap 'exit 143' TERM
   # macOS package managers install GNU coreutils with a g prefix.
@@ -3165,7 +3167,7 @@ run_update() {
   case "$rc" in
     0) ;;
     1) update_fail 4 "HEAD ${old:0:12} is not an ancestor of upstream ${sha:0:12} (local commits or a rewritten upstream); checkout unchanged" ;;
-    *) update_fail 5 "cannot compare HEAD with upstream (exit $rc); checkout unchanged" ;;
+    *) update_fail 5 "cannot compare HEAD with upstream (exit $rc); run git fsck in $repo to check for damage; checkout unchanged" ;;
   esac
 
   if [[ "$old" == "$sha" ]]; then
@@ -3572,6 +3574,7 @@ run_apply_update() {
   local new="$1" old="$2" repo head status tool dest skill hint
   local -a tools=() skills=() canonical_ok=() opencode_ready=()
   local -A dest_done=()
+  { set +x; } 2>/dev/null
   trap 'exit 130' INT
   trap 'exit 143' TERM
   CONFIG_FAIL_EXIT=1

@@ -793,6 +793,13 @@ EOF
     [[ "$ERR$OUT" != *fixture-token* ]] || fail "an update printed the remote with GIT_TRACE=$trace: $OUT$ERR"
   done
 
+  # The apply step also starts from a published change, so both steps run.
+  printf 'upstream\n' >> "$F/dev/skills/docker/SKILL.md"
+  publish
+  run_update SHELLOPTS=xtrace
+  expect_rc 0 "update with xtrace set"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "an update printed the remote with xtrace set"
+
   # The fetch must not depend on a temporary file for its messages.
   g -C "$F/repo" config branch.main.remote origin
   isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
