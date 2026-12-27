@@ -700,38 +700,30 @@ EOF
   [[ ! -e "$F/got-credential" ]] || fail "a credential was obtained"
 }
 
-# Git's own fetch errors, and a saved remote that is a URL, must not show it.
-test_fetch_output_masks_urls() {
-  local url="leak::https://user:a fixture-token@example.invalid/skills.git" job rc=0
+# Git's stderr can show the remote in many forms, so only known reasons of a
+# failed fetch are printed. A saved remote may itself be an address.
+test_fetch_output_hides_the_remote() {
+  local url="leak::https://user:a fixture-token@example.invalid/skills.git"
   new_fixture --tool claude
   mkdir "$F/helpers"
   cat > "$F/helpers/git-remote-leak" <<'EOF'
 #!/bin/sh
-echo "fatal: unable to access '$2/': refused" >&2
-echo "fatal: '/srv/fixture-token/x' does not appear to be a git repository" >&2
-echo "ssh: fixture-token@example.invalid:skills.git: refused" >&2
-[ -z "$LEAK_WAIT" ] || { : > "$LEAK_WAIT"; exec sleep 60; }
+echo "fatal: unable to access '$2/': Could not resolve host: fixture-token.invalid" >&2
+printf "fatal: '/srv/x\nfixture-token' does not appear to be a git repository\n" >&2
+echo "fixture-token@example.invalid: Permission denied (publickey)." >&2
 exit 1
 EOF
-  chmod +x "$F/helpers/git-remote-leak"
+  printf '#!/bin/sh\necho "hook: fixture-token" >&2\nexit 1\n' > "$F/helpers/fsmonitor"
+  chmod +x "$F/helpers/git-remote-leak" "$F/helpers/fsmonitor"
   g -C "$F/repo" config branch.main.remote "$url"
   isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
-  expect_refused 5 "fetch error with a URL" "unable to access '<masked>': refused" PATH="$F/helpers:$SAFE_PATH" GIT_TRACE=1
-  [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the URL's credentials: $OUT$ERR"
-  run_update_json PATH="$F/helpers:$SAFE_PATH"
-  expect_rc 5 "json fetch error with a URL"
-  [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the URL's credentials with --json"
-
-  # shellcheck disable=SC2016  # expands in the inner shell
-  isolated "$H" PATH="$F/helpers:$SAFE_PATH" LEAK_WAIT="$F/waiting" "$BASH" -c 'echo $$ > "$1"; exec "$2" --update' _ \
-    "$F/sig.pid" "$F/repo/install.sh" >"$F/sig.out" 2>&1 &
-  job=$!
-  for _ in $(seq 100); do [[ -e "$F/waiting" ]] && break; sleep 0.1; done
-  kill -TERM "$(cat "$F/sig.pid")"
-  wait "$job" || rc=$?
-  (( rc == 143 )) || fail "SIGTERM during a failing fetch exited $rc: $(cat "$F/sig.out")"
-  grep -q "unable to access '<masked>'" "$F/sig.out" || fail "SIGTERM lost git's message: $(cat "$F/sig.out")"
-  ! grep -q fixture-token "$F/sig.out" || fail "SIGTERM printed the URL's credentials"
+  g -C "$F/repo" config core.fsmonitor "$F/helpers/fsmonitor"
+  expect_refused 5 "fetch error" ": could not resolve host, does not appear to be a git repository, permission denied); run git fetch in" \
+    PATH="$F/helpers:$SAFE_PATH" GIT_TRACE=1
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the remote: $OUT$ERR"
+  run_update_json PATH="$F/helpers:$SAFE_PATH" GIT_TRACE=1
+  expect_rc 5 "json fetch error"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the remote with --json: $OUT$ERR"
 }
 
 test_updated_installer_runs_once_holding_the_lock() {
@@ -1110,7 +1102,7 @@ test_held_lock_exits_3
 test_concurrent_updates_one_proceeds
 test_fetch_timeout_and_signal
 test_prompts_fail_instead_of_hanging
-test_fetch_output_masks_urls
+test_fetch_output_hides_the_remote
 test_updated_installer_runs_once_holding_the_lock
 test_broken_new_installer_exits_8
 test_apply_faults_then_rerun

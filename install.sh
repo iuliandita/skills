@@ -2914,20 +2914,8 @@ list_skills() {
 # 9 signature check, 10 missing tool; after it 1 failure, 6 skipped skills,
 # 8 exec failure.
 
-# A remote, a config value or git's own errors can hold a URL, and a URL can
-# carry a token, so no update output shows one. A malformed URL may contain
-# spaces: it ends at the last quote on the line, or else with the line.
-mask_urls() {
-  sed -E -e "s#[A-Za-z][A-Za-z0-9+.-]*://.*'#<url>'#" -e 's#[A-Za-z][A-Za-z0-9+.-]*://.*#<url>#' \
-    -e "s#[^[:space:]']*@[^[:space:]']*:[^[:space:]']+#<url>#g"
-}
-
-# Git quotes remotes in its errors, also with a URL decoded to a path.
-mask_git() {
-  sed -E "s#'.*'#'<masked>'#" | mask_urls
-}
-
-# A remote name as is; an address, which has a colon, only as a placeholder.
+# A remote name as is; an address, which has a colon and can carry a token,
+# only as a placeholder.
 remote_label() {
   case "$1" in
     *:*) printf '<url>' ;;
@@ -2936,13 +2924,13 @@ remote_label() {
 }
 
 ulog() {
-  printf '%s update: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" | mask_urls
+  printf '%s update: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"
 }
 
 update_fail() {
   local code="$1"
   shift
-  printf '%s update: error: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" | mask_urls >&2
+  printf '%s update: error: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2
   exit "$code"
 }
 
@@ -2957,21 +2945,22 @@ harden_git() {
 }
 
 # Git for the update paths, without fd 9: a daemon git starts (fsmonitor, auto
-# gc or maintenance) must not keep holding the installer lock.
+# gc or maintenance) must not keep holding the installer lock. Its stderr can
+# show the remote URL, and a URL can carry a token, so it is dropped.
 ugit() {
-  git "$@" 9>&-
+  git "$@" 2>/dev/null 9>&-
+}
+
+# Known reasons from git's fetch messages on stdin, never the messages: they
+# can show the remote URL, its user or its path in any form.
+fetch_reasons() {
+  local found
+  found="$(grep -oiE 'permission denied|authentication failed|could not read (username|password)|host key verification failed|could not resolve host(name)?|connection (refused|reset|timed out)|network is unreachable|repository not found|does not appear to be a git repository|couldn.t find remote ref|certificate|cannot lock ref|no space left on device' \
+    | tr '[:upper:]' '[:lower:]' | sort -u | paste -sd, -)" || found=""
+  printf '%s' "${found:+: ${found//,/, }}"
 }
 
 UPDATE_FETCH_PID=""
-
-# Stop the fetch on a signal, and show what git had already said.
-# shellcheck disable=SC2317,SC2329  # runs from the traps around the fetch
-stop_fetch() {
-  kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true
-  wait "$UPDATE_FETCH_PID" 2>/dev/null || true
-  mask_git <&8 >&2 || true
-  exit "$1"
-}
 
 update_expect_config() {
   local repo="$1" key="$2" want="$3" what="$4" value
@@ -3007,7 +2996,8 @@ update_verify_commit() {
   command -v "$program" >/dev/null 2>&1 \
     || update_fail 10 "$program is required to check the $format signature on upstream ${sha:0:12} (the saved config requires a signature); install it and rerun; HEAD is still ${old:0:12}; checkout unchanged"
   ulog "verifying the $format signature on ${sha:0:12} (timeout ${timeout_s}s)"
-  "$timeout_cmd" -k 10 "$timeout_s" git -C "$repo" verify-commit "$sha" </dev/null 9>&- || rc=$?
+  "$timeout_cmd" -k 10 "$timeout_s" env GIT_TRACE=0 GIT_TRACE2=0 GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0 \
+    git -C "$repo" verify-commit "$sha" </dev/null 9>&- || rc=$?
   case "$rc" in
     0) ulog "signature accepted on ${sha:0:12}" ;;
     124|137) update_fail 9 "the signature check on upstream ${sha:0:12} timed out after ${timeout_s}s; HEAD is still ${old:0:12}; checkout unchanged" ;;
@@ -3017,12 +3007,9 @@ update_verify_commit() {
 
 run_update() {
   local timeout_s="${SKILLS_UPDATE_TIMEOUT:-300}" wait="${SKILLS_LOCK_WAIT:-0}"
-  local cmd repo branch status old sha head rc timeout_cmd fetch_err
+  local cmd repo branch status old sha head rc timeout_cmd fetch_err reasons
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  # Git traces print remote URLs; 0 also overrides a trace2 target in gitconfig.
-  unset "${!GIT_TRACE@}" GIT_CURL_VERBOSE
-  export GIT_TRACE2=0 GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0
   # macOS package managers install GNU coreutils with a g prefix.
   if command -v timeout >/dev/null 2>&1; then
     timeout_cmd=timeout
@@ -3074,8 +3061,7 @@ run_update() {
   ulog "source checks passed: $repo on $branch at ${old:0:12}"
 
   ulog "fetching $SAVED_SOURCE_UPSTREAM from $(remote_label "$SAVED_SOURCE_REMOTE") (timeout ${timeout_s}s)"
-  # Git's messages are kept in an unlinked file, so nothing stays behind on a
-  # signal, and shown with URLs masked once the fetch ends.
+  # Git's messages go to an unlinked file, so nothing stays behind on a signal.
   fetch_err="$(mktemp)" || update_fail 5 "cannot create a temporary file; check TMPDIR; checkout unchanged"
   exec 7>"$fetch_err"
   exec 8<"$fetch_err"
@@ -3086,8 +3072,8 @@ run_update() {
   "$timeout_cmd" -k 10 "$timeout_s" git -C "$repo" -c core.hooksPath=/dev/null fetch --quiet --no-tags \
     --no-recurse-submodules -- "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM" </dev/null 2>&7 7>&- 8<&- 9>&- &
   UPDATE_FETCH_PID=$!
-  trap 'stop_fetch 130' INT
-  trap 'stop_fetch 143' TERM
+  trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 130' INT
+  trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 143' TERM
   # A signal the shell ignores can still end the wait early; keep waiting
   # while the fetch runs so its exit status is the one mapped below.
   while :; do
@@ -3099,12 +3085,12 @@ run_update() {
   done
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  mask_git <&8 >&2
+  reasons="$(fetch_reasons <&8)"
   exec 7>&- 8<&-
   case "$rc" in
     0) ;;
     124|137) update_fail 5 "fetch timed out after ${timeout_s}s; checkout unchanged" ;;
-    *) update_fail 5 "fetch failed (exit $rc); checkout unchanged" ;;
+    *) update_fail 5 "fetch failed (exit $rc$reasons); run git fetch in $repo to see git's own message; checkout unchanged" ;;
   esac
   sha="$(ugit -C "$repo" rev-parse --verify --quiet 'FETCH_HEAD^{commit}')" \
     || update_fail 5 "the fetch returned no commit for $SAVED_SOURCE_UPSTREAM; checkout unchanged"
