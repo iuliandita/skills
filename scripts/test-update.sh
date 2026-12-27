@@ -409,6 +409,7 @@ expect_refused() {
 }
 
 test_source_checks() {
+  local url
   new_fixture --tool claude
   printf 'x\n' >> "$F/repo/migrations.json"
   expect_refused 4 "dirty tracked file" "uncommitted or untracked changes"
@@ -436,6 +437,12 @@ test_source_checks() {
   g -C "$F/repo" remote set-url origin "$F/origin.git"
   g -C "$F/repo" config branch.main.remote upstream
   expect_refused 4 "upstream remote changed" "the upstream remote is 'upstream'"
+  for url in "https://user:fixture-token@example.com/elsewhere.git" "https://user:a fixture-token@example.com/x.git" \
+    "fixture-token@example.com:elsewhere.git"; do
+    g -C "$F/repo" config branch.main.remote "$url"
+    expect_refused 4 "upstream remote is $url" "the upstream remote is '<url>'" GIT_TRACE=1 GIT_TRACE2=1
+    [[ "$ERR$OUT" != *fixture-token* ]] || fail "upstream remote mismatch printed the credentials in $url"
+  done
   g -C "$F/repo" config branch.main.remote origin
   g -C "$F/repo" config branch.main.merge refs/heads/other
   expect_refused 4 "upstream ref changed" "the upstream branch is"
@@ -446,6 +453,12 @@ test_source_checks() {
   conf_set source_upstream ""
   expect_refused 4 "no saved upstream" "has no upstream branch"
   conf_set source_upstream refs/heads/main
+  cp "$F/repo/.git/index" "$F/index"
+  printf 'XXXX' | dd of="$F/repo/.git/index" conv=notrunc 2>/dev/null
+  expect_refused 4 "corrupt index" "git status failed in $F/repo: index file corrupt; run it there"
+  : > "$F/repo/.git/index"
+  expect_refused 4 "truncated index" "git status failed in $F/repo: index file smaller than expected; run it there"
+  cp "$F/index" "$F/repo/.git/index"
 
   g -C "$F/repo" "${GIT_ID[@]}" commit -q --allow-empty -m local
   expect_refused 4 "ahead of upstream" "is not an ancestor of upstream"
@@ -508,11 +521,50 @@ test_fast_forward_failure_changes_nothing() {
   index="$(sha256sum < "$F/repo/.git/index")"
   work="$(tree_hash "$F/repo")"
   : > "$F/repo/.git/index.lock"
-  expect_refused 5 "ff-only merge failure" "fast-forward to [0-9a-f]* failed; HEAD is still"
+  expect_refused 5 "ff-only merge failure" "fast-forward to [0-9a-f]* failed: $F/repo/.git/index.lock exists, .* (git's own message is in $F/repo/.git/skills-update.log); HEAD is still"
   [[ "$(repo_head)" == "$head" ]] || fail "ff failure moved HEAD"
   [[ "$(sha256sum < "$F/repo/.git/index")" == "$index" ]] || fail "ff failure changed the index"
   [[ "$(tree_hash "$F/repo")" == "$work" ]] || fail "ff failure changed the working tree"
   rm "$F/repo/.git/index.lock"
+
+  : > "$F/repo/.git/refs/heads/main.lock"
+  run_update TMPDIR="$F/missing"
+  expect_rc 1 "ff-only ref lock"
+  grep -q 'failed: cannot lock ref (git.s own message is in .*); HEAD is' <<< "$ERR" || fail "ref lock not reported: $ERR"
+  grep -q 'cannot lock ref' "$F/repo/.git/skills-update.log" || fail "the log lacks the ref lock"
+  rm "$F/repo/.git/refs/heads/main.lock"
+  g -C "$F/repo" reset -q --hard HEAD
+
+  # An edit made during the fetch is the user's: the message must not say to
+  # restore the checkout.
+  cat > "$F/upload-pack" <<EOF
+#!/bin/sh
+echo mine >> "$F/repo/skills/docker/SKILL.md"
+exec git-upload-pack "\$@"
+EOF
+  chmod +x "$F/upload-pack"
+  g -C "$F/repo" config remote.origin.uploadpack "$F/upload-pack"
+  run_update
+  expect_rc 1 "edit during the fetch"
+  grep -q 'failed: would be overwritten by merge (.*); HEAD is .*keep your own edits' <<< "$ERR" || fail "edit during the fetch not reported: $ERR"
+  [[ "$(tail -n 1 "$F/repo/skills/docker/SKILL.md")" == mine ]] || fail "edit during the fetch was lost"
+  g -C "$F/repo" config --unset remote.origin.uploadpack
+  g -C "$F/repo" checkout -q -- .
+
+  # A checkout filter can print anything, so only the log has its message.
+  printf 'skills/docker/SKILL.md filter=x\n' > "$F/repo/.git/info/attributes"
+  g -C "$F/repo" config filter.x.required true
+  g -C "$F/repo" config filter.x.clean cat
+  g -C "$F/repo" config filter.x.smudge 'echo "https://user:fixture-token@example.invalid" >&2; false'
+  run_update SHELLOPTS=noclobber
+  expect_rc 1 "failed checkout filter"
+  grep -q 'failed: checkout filter failed (' <<< "$ERR" || fail "failed checkout filter not reported: $ERR"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed checkout filter printed a URL: $OUT$ERR"
+  grep -q fixture-token "$F/repo/.git/skills-update.log" || fail "the log lacks git's own message"
+  [[ "$(ls -l "$F/repo/.git/skills-update.log")" == -rw-------* ]] || fail "the log is not private"
+  g -C "$F/repo" config --remove-section filter.x
+  rm "$F/repo/.git/info/attributes"
+  g -C "$F/repo" checkout -q -- .
 
   # A fast-forward that fails partway changes the tree: that is not exit 5.
   # Root writes into a read-only directory, so the case cannot be staged.
@@ -526,7 +578,7 @@ test_fast_forward_failure_changes_nothing() {
   run_update
   chmod 755 "$F/repo/skills/git"
   expect_rc 1 "partial fast-forward"
-  grep -q 'failed partway' <<< "$ERR" || fail "partial fast-forward not reported: $ERR"
+  grep -q 'failed: .*permission denied.*; HEAD is' <<< "$ERR" || fail "partial fast-forward not reported: $ERR"
   [[ "$(repo_head)" == "$head" ]] || fail "partial fast-forward moved HEAD"
   g -C "$F/repo" checkout -q -- .
   run_update
@@ -691,6 +743,103 @@ EOF
   (( SECONDS - start < 10 )) || fail "credential failure took $(( SECONDS - start ))s"
   grep -qx 'GIT_ASKPASS=false GIT_TERMINAL_PROMPT=0' "$F/cred.log" || fail "prompts not disabled: $(cat "$F/cred.log")"
   [[ ! -e "$F/got-credential" ]] || fail "a credential was obtained"
+}
+
+# Git's stderr can show the remote in many forms, so only known reasons of a
+# failed fetch are printed. A saved remote may itself be an address.
+test_fetch_output_hides_the_remote() {
+  local trace url="leak::https://user:a fixture-token@example.invalid/skills.git"
+  new_fixture --tool claude
+  mkdir "$F/helpers"
+  cat > "$F/helpers/git-remote-leak" <<'EOF'
+#!/bin/sh
+# Like a translated git, English only with translations off.
+[ "${LANGUAGE:-}" = C ] || { echo "Zugriff verweigert" >&2; exit 1; }
+echo "fatal: unable to access '$2/': Could not resolve host: fixture-token.invalid" >&2
+printf "fatal: '/srv/x\nfixture-token' does not appear to be a git repository\n" >&2
+echo "fixture-token@example.invalid: Permission denied (publickey)." >&2
+echo "fatal: unable to access '$2/': The requested URL returned error: 403" >&2
+echo "fatal: repository '$2/' not found" >&2
+printf "fatal: couldn\222t find remote ref\n" >&2
+exit 1
+EOF
+  printf '#!/bin/sh\necho "hook: fixture-token" >&2\nexit 1\n' > "$F/helpers/fsmonitor"
+  chmod +x "$F/helpers/git-remote-leak" "$F/helpers/fsmonitor"
+  g -C "$F/repo" config branch.main.remote "$url"
+  isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+  g -C "$F/repo" config core.fsmonitor "$F/helpers/fsmonitor"
+  expect_refused 5 "fetch error" ": could not resolve host, does not appear to be a git repository, permission denied, repository not found, returned error: 403); run git fetch -- \"\$(git config branch.main.remote)\" refs/heads/main in" \
+    PATH="$F/helpers:$SAFE_PATH" GIT_TRACE=1
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the remote: $OUT$ERR"
+  for trace in 1 3 4; do
+    run_update_json PATH="$F/helpers:$SAFE_PATH" GIT_TRACE=$trace
+    expect_rc 5 "json fetch error with GIT_TRACE=$trace"
+    [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the remote with --json, GIT_TRACE=$trace: $OUT$ERR"
+    python3 -c 'import json, sys; json.loads(open(sys.argv[1], "rb").read().decode("utf-8"))' "$F/out" \
+      || fail "a failed fetch gave invalid JSON with GIT_TRACE=$trace"
+  done
+
+  # Tracing must not reach a fetch or an apply that succeeds either.
+  g -C "$F/repo" config --unset core.fsmonitor
+  url="https://user:fixture-token@example.invalid/skills.git"
+  g -C "$F/repo" config branch.main.remote "$url"
+  g -C "$F/repo" config "url.$F/origin.git.insteadOf" "$url"
+  isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+  for trace in 1 3 4; do
+    printf 'upstream\n' >> "$F/dev/skills/docker/SKILL.md"
+    publish
+    run_update_json GIT_TRACE=$trace GIT_TRACE2=$trace
+    expect_rc 0 "json update with GIT_TRACE=$trace"
+    [[ "$ERR$OUT" != *fixture-token* ]] || fail "an update printed the remote with GIT_TRACE=$trace: $OUT$ERR"
+  done
+
+  # The apply step also starts from a published change, so both steps run.
+  printf 'upstream\n' >> "$F/dev/skills/docker/SKILL.md"
+  publish
+  run_update SHELLOPTS=xtrace
+  expect_rc 0 "update with xtrace set"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "an update printed the remote with xtrace set"
+
+  # The fetch must not depend on a temporary file for its messages.
+  g -C "$F/repo" config branch.main.remote origin
+  isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+  run_update TMPDIR="$F/missing"
+  expect_rc 0 "update without a usable TMPDIR"
+  run_update SHELLOPTS=noclobber
+  expect_rc 0 "update with noclobber set"
+  g -C "$F/repo" remote set-url origin "$F/gone.git"
+  isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+  expect_refused 5 "fetch error without a usable TMPDIR" ": does not appear to be a git repository); run git fetch -- origin refs/heads/main in" TMPDIR="$F/missing"
+  expect_refused 5 "fetch error from a missing repository" ": does not appear to be a git repository); run git fetch -- origin refs/heads/main in"
+  g -C "$F/repo" remote set-url origin "$F/origin.git"
+
+  # A process that a checkout filter leaves behind must not hold the update,
+  # and bytes that are not UTF-8 must not fail it.
+  printf 'upstream\n' >> "$F/dev/skills/docker/SKILL.md"
+  publish
+  printf 'skills/docker/SKILL.md filter=x\n' > "$F/repo/.git/info/attributes"
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\nsleep 60 </dev/null >/dev/null &\necho $! > "$HOME/filter.pid"\nprintf "\\377\\n" >&2\ncat\n' > "$F/helpers/smudge"
+  chmod +x "$F/helpers/smudge"
+  g -C "$F/repo" config filter.x.smudge "$F/helpers/smudge"
+  isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+  run_update LC_ALL=en_US.UTF-8
+  expect_rc 0 "update with a filter that leaves a process"
+  kill "$(cat "$H/filter.pid")" 2>/dev/null || fail "the update waited for a process the filter left behind"
+  g -C "$F/repo" config --remove-section filter.x
+  rm "$F/repo/.git/info/attributes"
+
+  # An ssh wrapper can read a credential from a descriptor the caller opened.
+  cat > "$F/helpers/upload-pack" <<'EOF'
+#!/bin/sh
+[ "$(cat <&7)$(cat <&8)" = ab ] || exit 1
+exec git-upload-pack "$@"
+EOF
+  chmod +x "$F/helpers/upload-pack"
+  g -C "$F/repo" config remote.origin.uploadpack "$F/helpers/upload-pack"
+  isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+  run_update 7< <(printf a) 8< <(printf b)
+  expect_rc 0 "descriptors 7 and 8 reach the fetch"
 }
 
 test_updated_installer_runs_once_holding_the_lock() {
@@ -1069,6 +1218,7 @@ test_held_lock_exits_3
 test_concurrent_updates_one_proceeds
 test_fetch_timeout_and_signal
 test_prompts_fail_instead_of_hanging
+test_fetch_output_hides_the_remote
 test_updated_installer_runs_once_holding_the_lock
 test_broken_new_installer_exits_8
 test_apply_faults_then_rerun
