@@ -2956,19 +2956,32 @@ ugit() {
   git "$@" 2>/dev/null 9>&-
 }
 
-# Known reasons from git's messages on stdin, never the messages: they
-# can show the remote URL, its user or its path in any form. The list is in
-# English, so git runs with LANGUAGE=C where this reads its messages; LC_ALL=C
-# would also change the character set of the user's checkout filters.
+# Known reasons for the git messages on stdin. Only the labels below are
+# printed, never text from the messages: they can show the remote URL, its user
+# or its path in any form. The labels are in English, so git runs with
+# LANGUAGE=C where this reads its messages; LC_ALL=C would also change the
+# character set of the user's checkout filters.
 git_reasons() {
-  local found
-  # The messages can hold any bytes, which a UTF-8 sed or grep may refuse.
   local -x LC_ALL=C
+  local text label found=""
+  text="$(tr -d '\000')"
+  text="${text,,}"
   # Git puts the URL or the filter's name inside these messages.
-  found="$(sed -e "s/repository '.*' not found/repository not found/" -e "s/smudge filter .* failed/checkout filter failed/" \
-    | grep -aoiE 'checkout filter failed|permission denied|authentication failed|could not read (username|password)|host key verification failed|could not resolve host(name)?|(could not|failed to) connect to|connection (refused|reset|closed)|(connection|operation) timed out|no route to host|network is unreachable|hung up unexpectedly|early eof|repository not found|does not appear to be a git repository|couldn.t find remote ref|certificate|cannot lock ref|returned error: [0-9]{3}|index file (corrupt|smaller than expected|open failed)|bad index version|unable to write new index file|would be overwritten by merge|read-only file system|no space left on device|disk quota exceeded' \
-    | tr '[:upper:]' '[:lower:]' | sort -u | paste -sd, -)" || found=""
-  printf '%s' "${found:+: ${found//,/, }}"
+  [[ "$text" != *"repository '"*"' not found"* ]] || text+=" repository not found"
+  [[ "$text" != *"smudge filter "*" failed"* ]] || text+=" checkout filter failed"
+  for label in "authentication failed" "bad index version" "cannot lock ref" "certificate" \
+    "checkout filter failed" "connection closed" "connection refused" "connection reset" \
+    "connection timed out" "could not connect to" "could not read password" "could not read username" \
+    "could not resolve host" "couldn't find remote ref" "disk quota exceeded" \
+    "does not appear to be a git repository" "early eof" "failed to connect to" \
+    "host key verification failed" "hung up unexpectedly" "index file corrupt" "index file open failed" \
+    "index file smaller than expected" "network is unreachable" "no route to host" \
+    "no space left on device" "operation timed out" "permission denied" "read-only file system" \
+    "repository not found" "unable to write new index file" "would be overwritten by merge"; do
+    [[ "$text" != *"$label"* ]] || found+=", $label"
+  done
+  [[ ! "$text" =~ returned\ error:\ ([0-9]{3}) ]] || found+=", returned error: ${BASH_REMATCH[1]}"
+  printf '%s' "${found:+: ${found#, }}"
 }
 
 # Why git status fails in $1; ugit dropped the message.
@@ -3022,7 +3035,7 @@ update_verify_commit() {
 
 run_update() {
   local timeout_s="${SKILLS_UPDATE_TIMEOUT:-300}" wait="${SKILLS_LOCK_WAIT:-0}"
-  local cmd repo branch status old sha head rc timeout_cmd fetch_err err_w err_r reasons merge_err git_dir
+  local cmd repo branch status old sha head rc timeout_cmd fetch_err err_w err_r reasons merge_err git_dir log
   trap 'exit 130' INT
   trap 'exit 143' TERM
   # macOS package managers install GNU coreutils with a g prefix.
@@ -3132,8 +3145,14 @@ run_update() {
       [[ ! -e "$git_dir/index.lock" ]] \
         || reasons=": $git_dir/index.lock exists, so another git process is running or one crashed"
       # The full message can hold a URL, so it goes to a private file next to
-      # the config that has the same URL.
-      if (umask 077; rm -f "$git_dir/skills-update.log" && printf '%s\n' "$merge_err" > "$git_dir/skills-update.log") 2>/dev/null; then
+      # the config that has the same URL. mktemp keeps it private even where a
+      # default ACL overrides the umask.
+      if log="$(mktemp "$git_dir/skills-update.log.XXXXXX" 2>/dev/null)" \
+        && ! { printf '%s\n' "$merge_err" > "$log" && mv -f "$log" "$git_dir/skills-update.log"; } 2>/dev/null; then
+        rm -f "$log"
+        log=""
+      fi
+      if [[ -n "$log" ]]; then
         reasons+=" (git's own message is in $git_dir/skills-update.log)"
       fi
       if [[ "$head" == "$old" && -z "$status" ]]; then

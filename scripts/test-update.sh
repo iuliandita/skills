@@ -759,6 +759,7 @@ printf "fatal: '/srv/x\nfixture-token' does not appear to be a git repository\n"
 echo "fixture-token@example.invalid: Permission denied (publickey)." >&2
 echo "fatal: unable to access '$2/': The requested URL returned error: 403" >&2
 echo "fatal: repository '$2/' not found" >&2
+printf "fatal: couldn\222t find remote ref\n" >&2
 exit 1
 EOF
   printf '#!/bin/sh\necho "hook: fixture-token" >&2\nexit 1\n' > "$F/helpers/fsmonitor"
@@ -773,6 +774,8 @@ EOF
     run_update_json PATH="$F/helpers:$SAFE_PATH" GIT_TRACE=$trace
     expect_rc 5 "json fetch error with GIT_TRACE=$trace"
     [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the remote with --json, GIT_TRACE=$trace: $OUT$ERR"
+    python3 -c 'import json, sys; json.loads(open(sys.argv[1], "rb").read().decode("utf-8"))' "$F/out" \
+      || fail "a failed fetch gave invalid JSON with GIT_TRACE=$trace"
   done
 
   # Tracing must not reach a fetch or an apply that succeeds either.
