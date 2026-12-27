@@ -3035,7 +3035,7 @@ update_verify_commit() {
 
 run_update() {
   local timeout_s="${SKILLS_UPDATE_TIMEOUT:-300}" wait="${SKILLS_LOCK_WAIT:-0}"
-  local cmd repo branch status old sha head rc timeout_cmd fetch_err err_w err_r reasons merge_err git_dir log
+  local cmd repo branch status old sha head rc timeout_cmd fetch_err err_w err_r fetch_cmd reasons merge_err git_dir log
   trap 'exit 130' INT
   trap 'exit 143' TERM
   # macOS package managers install GNU coreutils with a g prefix.
@@ -3090,11 +3090,12 @@ run_update() {
 
   ulog "fetching $SAVED_SOURCE_UPSTREAM from $(remote_label "$SAVED_SOURCE_REMOTE") (timeout ${timeout_s}s)"
   # Git's messages go to an unlinked file, so nothing stays behind on a signal.
-  fetch_err="$(mktemp)" || update_fail 5 "cannot create a temporary file; check TMPDIR; checkout unchanged"
+  # Without one the fetch still runs, and a failure has no reasons.
+  fetch_err="$(mktemp 2>/dev/null)" || fetch_err=/dev/null
   # Free descriptors, because an ssh wrapper may read one the caller opened.
   exec {err_w}>"$fetch_err"
   exec {err_r}<"$fetch_err"
-  rm -f "$fetch_err"
+  [[ "$fetch_err" == /dev/null ]] || rm -f "$fetch_err"
   # timeout puts git in its own process group, out of reach of a signal sent
   # to this shell, and a trap would only run once it exits. Waiting on it as a
   # job lets a signal end the wait and be forwarded.
@@ -3116,10 +3117,12 @@ run_update() {
   trap 'exit 143' TERM
   reasons="$(git_reasons <&"$err_r")"
   exec {err_w}>&- {err_r}<&-
+  fetch_cmd="git fetch"
+  [[ "$SAVED_SOURCE_REMOTE" == *:* ]] || fetch_cmd+=" $SAVED_SOURCE_REMOTE $SAVED_SOURCE_UPSTREAM"
   case "$rc" in
     0) ;;
     124|137) update_fail 5 "fetch timed out after ${timeout_s}s; checkout unchanged" ;;
-    *) update_fail 5 "fetch failed (exit $rc$reasons); run git fetch in $repo to see git's own message; checkout unchanged" ;;
+    *) update_fail 5 "fetch failed (exit $rc$reasons); run $fetch_cmd in $repo to see git's own message; checkout unchanged" ;;
   esac
   sha="$(ugit -C "$repo" rev-parse --verify --quiet 'FETCH_HEAD^{commit}')" \
     || update_fail 5 "the fetch returned no commit for $SAVED_SOURCE_UPSTREAM; checkout unchanged"
@@ -3146,9 +3149,9 @@ run_update() {
         || reasons=": $git_dir/index.lock exists, so another git process is running or one crashed"
       # The full message can hold a URL, so it goes to a private file next to
       # the config that has the same URL. mktemp keeps it private even where a
-      # default ACL overrides the umask.
+      # default ACL overrides the umask; macOS can also add an inherited ACL.
       if log="$(mktemp "$git_dir/skills-update.log.XXXXXX" 2>/dev/null)" \
-        && ! { printf '%s\n' "$merge_err" > "$log" && mv -f "$log" "$git_dir/skills-update.log"; } 2>/dev/null; then
+        && ! { { [[ "$OSTYPE" != darwin* ]] || /bin/chmod -N "$log"; } && printf '%s\n' "$merge_err" > "$log" && mv -f "$log" "$git_dir/skills-update.log"; } 2>/dev/null; then
         rm -f "$log"
         log=""
       fi

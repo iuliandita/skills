@@ -792,6 +792,17 @@ EOF
     [[ "$ERR$OUT" != *fixture-token* ]] || fail "an update printed the remote with GIT_TRACE=$trace: $OUT$ERR"
   done
 
+  # The fetch must not depend on a temporary file for its messages.
+  g -C "$F/repo" config branch.main.remote origin
+  isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+  run_update TMPDIR="$F/missing"
+  expect_rc 0 "update without a usable TMPDIR"
+  g -C "$F/repo" remote set-url origin "$F/gone.git"
+  isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+  expect_refused 5 "fetch error without a usable TMPDIR" "(exit [0-9]*); run git fetch origin refs/heads/main in" TMPDIR="$F/missing"
+  expect_refused 5 "fetch error from a missing repository" ": does not appear to be a git repository); run git fetch origin refs/heads/main in"
+  g -C "$F/repo" remote set-url origin "$F/origin.git"
+
   # An ssh wrapper can read a credential from a descriptor the caller opened.
   cat > "$F/helpers/upload-pack" <<'EOF'
 #!/bin/sh
@@ -800,7 +811,6 @@ exec git-upload-pack "$@"
 EOF
   chmod +x "$F/helpers/upload-pack"
   g -C "$F/repo" config remote.origin.uploadpack "$F/helpers/upload-pack"
-  g -C "$F/repo" config branch.main.remote origin
   isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
   run_update 7< <(printf a) 8< <(printf b)
   expect_rc 0 "descriptors 7 and 8 reach the fetch"
