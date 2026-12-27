@@ -436,6 +436,9 @@ test_source_checks() {
   g -C "$F/repo" remote set-url origin "$F/origin.git"
   g -C "$F/repo" config branch.main.remote upstream
   expect_refused 4 "upstream remote changed" "the upstream remote is 'upstream'"
+  g -C "$F/repo" config branch.main.remote "https://user:fixture-token@example.com/elsewhere.git"
+  expect_refused 4 "upstream remote is a URL" "the upstream remote is '<url>"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "upstream remote mismatch printed the URL's credentials"
   g -C "$F/repo" config branch.main.remote origin
   g -C "$F/repo" config branch.main.merge refs/heads/other
   expect_refused 4 "upstream ref changed" "the upstream branch is"
@@ -691,6 +694,26 @@ EOF
   (( SECONDS - start < 10 )) || fail "credential failure took $(( SECONDS - start ))s"
   grep -qx 'GIT_ASKPASS=false GIT_TERMINAL_PROMPT=0' "$F/cred.log" || fail "prompts not disabled: $(cat "$F/cred.log")"
   [[ ! -e "$F/got-credential" ]] || fail "a credential was obtained"
+}
+
+# Git's own fetch errors, and a saved remote that is a URL, must not show it.
+test_fetch_output_masks_urls() {
+  local url="leak::https://user:fixture-token@example.invalid/skills.git"
+  new_fixture --tool claude
+  mkdir "$F/helpers"
+  cat > "$F/helpers/git-remote-leak" <<'EOF'
+#!/bin/sh
+echo "fatal: unable to access '$2/': refused" >&2
+exit 1
+EOF
+  chmod +x "$F/helpers/git-remote-leak"
+  g -C "$F/repo" config branch.main.remote "$url"
+  isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+  expect_refused 5 "fetch error with a URL" "unable to access '<url> refused" PATH="$F/helpers:$SAFE_PATH"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the URL's credentials: $OUT$ERR"
+  run_update_json PATH="$F/helpers:$SAFE_PATH"
+  expect_rc 5 "json fetch error with a URL"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the URL's credentials with --json"
 }
 
 test_updated_installer_runs_once_holding_the_lock() {
@@ -1069,6 +1092,7 @@ test_held_lock_exits_3
 test_concurrent_updates_one_proceeds
 test_fetch_timeout_and_signal
 test_prompts_fail_instead_of_hanging
+test_fetch_output_masks_urls
 test_updated_installer_runs_once_holding_the_lock
 test_broken_new_installer_exits_8
 test_apply_faults_then_rerun

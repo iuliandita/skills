@@ -2914,14 +2914,20 @@ list_skills() {
 # 9 signature check, 10 missing tool; after it 1 failure, 6 skipped skills,
 # 8 exec failure.
 
+# A remote name, a config value or git's own errors can hold a URL, and a URL
+# can carry a token, so no update output shows one.
+mask_urls() {
+  sed -E 's#[A-Za-z][A-Za-z0-9+.-]*://[^[:space:]]*#<url>#g'
+}
+
 ulog() {
-  printf '%s update: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"
+  printf '%s update: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" | mask_urls
 }
 
 update_fail() {
   local code="$1"
   shift
-  printf '%s update: error: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >&2
+  printf '%s update: error: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" | mask_urls >&2
   exit "$code"
 }
 
@@ -2986,7 +2992,7 @@ update_verify_commit() {
 
 run_update() {
   local timeout_s="${SKILLS_UPDATE_TIMEOUT:-300}" wait="${SKILLS_LOCK_WAIT:-0}"
-  local cmd repo branch status old sha head rc timeout_cmd
+  local cmd repo branch status old sha head rc timeout_cmd fetch_err
   trap 'exit 130' INT
   trap 'exit 143' TERM
   # macOS package managers install GNU coreutils with a g prefix.
@@ -3040,11 +3046,17 @@ run_update() {
   ulog "source checks passed: $repo on $branch at ${old:0:12}"
 
   ulog "fetching $SAVED_SOURCE_UPSTREAM from $SAVED_SOURCE_REMOTE (timeout ${timeout_s}s)"
+  # Git's messages are kept in an unlinked file, so nothing stays behind on a
+  # signal, and shown with URLs masked once the fetch ends.
+  fetch_err="$(mktemp)" || update_fail 5 "cannot create a temporary file; check TMPDIR; checkout unchanged"
+  exec 7>"$fetch_err"
+  exec 8<"$fetch_err"
+  rm -f "$fetch_err"
   # timeout puts git in its own process group, out of reach of a signal sent
   # to this shell, and a trap would only run once it exits. Waiting on it as a
   # job lets a signal end the wait and be forwarded.
   "$timeout_cmd" -k 10 "$timeout_s" git -C "$repo" -c core.hooksPath=/dev/null fetch --quiet --no-tags \
-    --no-recurse-submodules -- "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM" </dev/null 9>&- &
+    --no-recurse-submodules -- "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM" </dev/null 2>&7 7>&- 8<&- 9>&- &
   UPDATE_FETCH_PID=$!
   trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 130' INT
   trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 143' TERM
@@ -3059,6 +3071,8 @@ run_update() {
   done
   trap 'exit 130' INT
   trap 'exit 143' TERM
+  mask_urls <&8 >&2
+  exec 7>&- 8<&-
   case "$rc" in
     0) ;;
     124|137) update_fail 5 "fetch timed out after ${timeout_s}s; checkout unchanged" ;;
