@@ -435,17 +435,18 @@ test_source_checks() {
   isolated "$H" "$F/repo/install.sh" --update --json >"$F/out" 2>"$F/err" || true
   ! grep -q -- fixture-token "$F/out" "$F/err" || fail "remote URL mismatch printed the URL's credentials with --json"
   g -C "$F/repo" remote set-url origin "$F/origin.git"
+  g -C "$F/repo" remote add upstream "$F/origin.git"
   g -C "$F/repo" config branch.main.remote upstream
   expect_refused 4 "upstream remote changed" "the upstream remote is 'upstream'"
   for url in "https://user:fixture-token@example.com/elsewhere.git" "https://user:a fixture-token@example.com/x.git" \
-    "fixture-token@example.com:elsewhere.git"; do
+    "fixture-token@example.com:elsewhere.git" "short/fixture-token"; do
     g -C "$F/repo" config branch.main.remote "$url"
-    expect_refused 4 "upstream remote is $url" "the upstream remote is '<url>'" GIT_TRACE=1 GIT_TRACE2=1
+    expect_refused 4 "upstream remote is $url" "the upstream remote is '<address>'" GIT_TRACE=1 GIT_TRACE2=1
     [[ "$ERR$OUT" != *fixture-token* ]] || fail "upstream remote mismatch printed the credentials in $url"
   done
   g -C "$F/repo" config branch.main.remote origin
   g -C "$F/repo" config branch.main.merge refs/heads/other
-  expect_refused 4 "upstream ref changed" "the upstream branch is"
+  expect_refused 4 "upstream ref changed" "the upstream branch is 'refs/heads/other'"
   g -C "$F/repo" config branch.main.merge refs/heads/main
   conf_set source_repo /elsewhere
   expect_refused 4 "other checkout" "the config was saved from /elsewhere"
@@ -778,6 +779,14 @@ EOF
     python3 -c 'import json, sys; json.loads(open(sys.argv[1], "rb").read().decode("utf-8"))' "$F/out" \
       || fail "a failed fetch gave invalid JSON with GIT_TRACE=$trace"
   done
+
+  # An address without a colon can still become a URL with a token.
+  g -C "$F/repo" config branch.main.remote short/fixture-token
+  g -C "$F/repo" config "url.leak::https://user:.insteadOf" short/
+  isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+  expect_refused 5 "fetch error with a rewritten address" "run git fetch -- \"\$(git config branch.main.remote)\" refs/heads/main in" \
+    PATH="$F/helpers:$SAFE_PATH"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed a rewritten address: $OUT$ERR"
 
   # Tracing must not reach a fetch or an apply that succeeds either.
   g -C "$F/repo" config --unset core.fsmonitor

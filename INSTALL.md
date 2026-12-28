@@ -472,6 +472,8 @@ branch tracks a remote, then schedule the update:
    saved `source_repo`, it is on the saved branch,
    the branch's remote, that remote's URL, and the upstream ref match the saved values, and
    `git status --porcelain --untracked-files=all` is empty (untracked files count).
+   Messages show a remote only by its configured name. Any other address can carry a token,
+   so it appears as `<address>`.
 4. Fetches the saved upstream ref under `timeout -k 10 ${SKILLS_UPDATE_TIMEOUT:-300}`, with
    hooks disabled, and pins the result to a commit SHA. HEAD must be an ancestor of that
    commit; local commits or a rewritten upstream mean exit 4.

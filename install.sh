@@ -2919,13 +2919,19 @@ list_skills() {
 # 9 signature check, 10 missing tool; after it 1 failure, 6 skipped skills,
 # 8 exec failure.
 
-# A remote name as is; an address, which has a colon and can carry a token,
-# only as a placeholder.
+# True when $2 is the name of a remote with a URL in checkout $1. Anything else
+# is an address, and git config can rewrite even a short one to a URL with a token.
+named_remote() {
+  [[ "$2" != *:* ]] && ugit -C "$1" config --get "remote.$2.url" >/dev/null
+}
+
+# A remote's name as is, an address only as a placeholder.
 remote_label() {
-  case "$1" in
-    *:*) printf '<url>' ;;
-    *) printf '%s' "$1" ;;
-  esac
+  if named_remote "$1" "$2"; then
+    printf '%s' "$2"
+  else
+    printf '<address>'
+  fi
 }
 
 ulog() {
@@ -3028,8 +3034,12 @@ UPDATE_FETCH_PID=""
 update_expect_config() {
   local repo="$1" key="$2" want="$3" what="$4" value
   value="$(ugit -C "$repo" config --get "$key")" || value=""
-  [[ "$value" == "$want" ]] \
-    || update_fail 4 "$what is '$(remote_label "$value")' but the saved config says '$(remote_label "$want")'; checkout unchanged"
+  [[ "$value" != "$want" ]] || return 0
+  if [[ "$key" == *.remote ]]; then
+    value="$(remote_label "$repo" "$value")"
+    want="$(remote_label "$repo" "$want")"
+  fi
+  update_fail 4 "$what is '$value' but the saved config says '$want'; checkout unchanged"
 }
 
 # The saved config asked for a signature check: SHA must pass git verify-commit
@@ -3117,14 +3127,14 @@ run_update() {
   update_expect_config "$repo" "branch.$branch.remote" "$SAVED_SOURCE_REMOTE" "the upstream remote"
   # Never print either URL: it can carry a token.
   [[ "$(ugit -C "$repo" config --get "remote.$SAVED_SOURCE_REMOTE.url" || true)" == "$SAVED_SOURCE_REMOTE_URL" ]] \
-    || update_fail 4 "the remote URL (git config remote.$(remote_label "$SAVED_SOURCE_REMOTE").url) differs from source_remote_url in the saved config; checkout unchanged"
+    || update_fail 4 "the remote URL (git config remote.$(remote_label "$repo" "$SAVED_SOURCE_REMOTE").url) differs from source_remote_url in the saved config; checkout unchanged"
   update_expect_config "$repo" "branch.$branch.merge" "$SAVED_SOURCE_UPSTREAM" "the upstream branch"
   status="$(ugit -C "$repo" status --porcelain --untracked-files=all)" || update_fail 4 "git status failed in $repo$(status_reasons "$repo"); run it there to see git's own message; checkout unchanged"
   [[ -z "$status" ]] || update_fail 4 "$repo has uncommitted or untracked changes (${status%%$'\n'*}); checkout unchanged"
   old="$(ugit -C "$repo" rev-parse --verify HEAD)" || update_fail 4 "cannot resolve HEAD in $repo"
   ulog "source checks passed: $repo on $branch at ${old:0:12}"
 
-  ulog "fetching $SAVED_SOURCE_UPSTREAM from $(remote_label "$SAVED_SOURCE_REMOTE") (timeout ${timeout_s}s)"
+  ulog "fetching $SAVED_SOURCE_UPSTREAM from $(remote_label "$repo" "$SAVED_SOURCE_REMOTE") (timeout ${timeout_s}s)"
   git_dir="$(ugit -C "$repo" rev-parse --absolute-git-dir)" || git_dir="$repo/.git"
   open_messages "$git_dir"
   # timeout puts git in its own process group, out of reach of a signal sent
@@ -3149,11 +3159,11 @@ run_update() {
   reasons="$(git_reasons <&"$MSG_R")"
   close_messages
   # An address is not printed, so the command reads it from the git config.
-  if [[ "$SAVED_SOURCE_REMOTE" == *:* ]]; then
+  if named_remote "$repo" "$SAVED_SOURCE_REMOTE"; then
+    printf -v fetch_cmd 'git fetch -- %q %q' "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM"
+  else
     # shellcheck disable=SC2016
     printf -v fetch_cmd 'git fetch -- "$(git config branch.%q.remote)" %q' "$branch" "$SAVED_SOURCE_UPSTREAM"
-  else
-    printf -v fetch_cmd 'git fetch -- %q %q' "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM"
   fi
   case "$rc" in
     0) ;;
