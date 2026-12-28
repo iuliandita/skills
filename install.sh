@@ -2926,7 +2926,7 @@ list_skills() {
 # is an address, and git config can rewrite even a short one to a URL with a
 # token. Git also takes a name as an address when its URL is empty.
 named_remote() {
-  [[ "$2" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ && -n "$(ugit -C "$1" config --get "remote.$2.url" || true)" ]]
+  [[ "$2" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ && -n "$(ugit -C "$1" config --get "remote.$2.url" || true)" ]]
 }
 
 # A remote's name as is, an address only as a placeholder.
@@ -3182,18 +3182,10 @@ run_update() {
   trap 'exit 143' TERM
   reasons="$(git_reasons <&"$MSG_R")"
   close_messages
-  # What is not printed, the command reads from the git config.
-  # shellcheck disable=SC2016
-  if named_remote "$repo" "$SAVED_SOURCE_REMOTE"; then
-    printf -v fetch_cmd 'git fetch -- %q' "$SAVED_SOURCE_REMOTE"
-  else
-    printf -v fetch_cmd 'git fetch -- "$(git config branch.%q.remote)"' "$branch"
-  fi
-  # shellcheck disable=SC2016
-  if full_ref "$SAVED_SOURCE_UPSTREAM"; then
-    printf -v fetch_cmd '%s %q' "$fetch_cmd" "$SAVED_SOURCE_UPSTREAM"
-  else
-    printf -v fetch_cmd '%s "$(git config branch.%q.merge)"' "$fetch_cmd" "$branch"
+  # A plain git fetch uses the same remote and upstream without showing them.
+  fetch_cmd="git fetch"
+  if named_remote "$repo" "$SAVED_SOURCE_REMOTE" && full_ref "$SAVED_SOURCE_UPSTREAM"; then
+    printf -v fetch_cmd 'git fetch -- %q %q' "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM"
   fi
   case "$rc" in
     0) ;;
