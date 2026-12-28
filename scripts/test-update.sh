@@ -417,6 +417,9 @@ test_source_checks() {
   : > "$F/repo/stray"
   expect_refused 4 "untracked file" "uncommitted or untracked changes"
   [[ "$ERR$OUT" != *stray* ]] || fail "the dirty checkout message printed a path, which can be a remote: $OUT$ERR"
+  run_update_json
+  expect_rc 4 "json untracked file"
+  [[ "$ERR$OUT" != *stray* ]] || fail "the dirty checkout message printed a path with --json: $OUT$ERR"
   rm "$F/repo/stray"
   g -C "$F/repo" config status.showUntrackedFiles no
   mkdir "$F/repo/skills/wip"
@@ -436,6 +439,15 @@ test_source_checks() {
   isolated "$H" "$F/repo/install.sh" --update --json >"$F/out" 2>"$F/err" || true
   ! grep -q -- fixture-token "$F/out" "$F/err" || fail "remote URL mismatch printed the URL's credentials with --json"
   g -C "$F/repo" remote set-url origin "$F/origin.git"
+  # A file only git config reads must not make an address a remote's name.
+  cp "$F/repo/.git/config" "$F/other-config"
+  g config --file "$F/other-config" remote.fixture-token.url x
+  g -C "$F/repo" config branch.main.remote fixture-token
+  conf_set source_remote fixture-token
+  expect_refused 4 "GIT_CONFIG names an address" "the remote URL differs from" GIT_CONFIG="$F/other-config"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "GIT_CONFIG made the update print an address: $OUT$ERR"
+  conf_set source_remote origin
+  g -C "$F/repo" config branch.main.remote origin
   g -C "$F/repo" remote add upstream "$F/origin.git"
   g -C "$F/repo" config branch.main.remote upstream
   expect_refused 4 "upstream remote changed" "the upstream remote is 'upstream'"
@@ -451,6 +463,9 @@ test_source_checks() {
   g -C "$F/repo" config branch.main.merge "https://user:fixture-token@example.com/x.git"
   expect_refused 4 "upstream ref is a URL" "the upstream branch is '<not a full ref name>' but the saved config says 'refs/heads/main'"
   [[ "$ERR$OUT" != *fixture-token* ]] || fail "upstream ref mismatch printed a URL: $OUT$ERR"
+  run_update_json
+  expect_rc 4 "json upstream ref is a URL"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "upstream ref mismatch printed a URL with --json: $OUT$ERR"
   g -C "$F/repo" config branch.main.merge refs/heads/main
   conf_set source_repo /elsewhere
   expect_refused 4 "other checkout" "the config was saved from /elsewhere"

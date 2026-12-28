@@ -22,6 +22,9 @@ source "$SCRIPT_DIR/scripts/skill-lib.sh"
 unset "${!GIT_TRACE@}" GIT_CURL_VERBOSE
 export GIT_TRACE2=0 GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0
 
+# Only git config reads this file; a fetch would use other remotes than the ones checked.
+unset GIT_CONFIG
+
 SKILLS_SRC="$SCRIPT_DIR/skills"
 CANONICAL_DIR="${SKILLS_CANONICAL_DIR:-$HOME/.agents/skills}"
 MIGRATIONS_FILE="${SKILLS_MIGRATIONS_FILE:-$SCRIPT_DIR/migrations.json}"
@@ -3096,7 +3099,7 @@ update_verify_commit() {
 
 run_update() {
   local timeout_s="${SKILLS_UPDATE_TIMEOUT:-300}" wait="${SKILLS_LOCK_WAIT:-0}"
-  local cmd repo branch status old sha head rc timeout_cmd fetch_cmd reasons merge_err git_dir log
+  local cmd repo branch status old sha head rc timeout_cmd url_key fetch_cmd reasons merge_err git_dir log
   # An inherited xtrace would print the saved remote URL.
   { set +x; } 2>/dev/null
   trap 'exit 130' INT
@@ -3145,8 +3148,10 @@ run_update() {
     || update_fail 4 "on branch $branch but the saved config says $SAVED_SOURCE_BRANCH"
   update_expect_config "$repo" "branch.$branch.remote" "$SAVED_SOURCE_REMOTE" "the upstream remote"
   # Never print either URL: it can carry a token.
+  url_key=""
+  ! named_remote "$repo" "$SAVED_SOURCE_REMOTE" || url_key=" (git config remote.$SAVED_SOURCE_REMOTE.url)"
   [[ "$(ugit -C "$repo" config --get "remote.$SAVED_SOURCE_REMOTE.url" || true)" == "$SAVED_SOURCE_REMOTE_URL" ]] \
-    || update_fail 4 "the remote URL (git config remote.$(remote_label "$repo" "$SAVED_SOURCE_REMOTE").url) differs from source_remote_url in the saved config; checkout unchanged"
+    || update_fail 4 "the remote URL$url_key differs from source_remote_url in the saved config; checkout unchanged"
   update_expect_config "$repo" "branch.$branch.merge" "$SAVED_SOURCE_UPSTREAM" "the upstream branch"
   status="$(ugit -C "$repo" status --porcelain --untracked-files=all)" || update_fail 4 "git status failed in $repo$(status_reasons "$repo"); run it there to see git's own message; checkout unchanged"
   [[ -z "$status" ]] || update_fail 4 "$repo has uncommitted or untracked changes; run git status -uall there to list them; checkout unchanged"
