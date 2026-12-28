@@ -3182,10 +3182,12 @@ run_update() {
   trap 'exit 143' TERM
   reasons="$(git_reasons <&"$MSG_R")"
   close_messages
-  # A plain git fetch uses the same remote and upstream without showing them.
-  fetch_cmd="git fetch"
+  # What is not printed, the command reads from the config this run used.
   if named_remote "$repo" "$SAVED_SOURCE_REMOTE" && full_ref "$SAVED_SOURCE_UPSTREAM"; then
     printf -v fetch_cmd 'git fetch -- %q %q' "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM"
+  else
+    # shellcheck disable=SC2016
+    printf -v fetch_cmd '(unset GIT_CONFIG; git fetch -- "$(git config branch.%q.remote)" "$(git config branch.%q.merge)")' "$branch" "$branch"
   fi
   case "$rc" in
     0) ;;
