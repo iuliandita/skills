@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Bug Fixes
+
+* **install:** `install.sh --update` prints a remote only when it is the name of a configured remote; any other address shows as `<address>`. An upstream that is not a full ref name and the name of a changed file are no longer printed ([#544](https://github.com/iuliandita/skills/issues/544)).
+
 ## [4.2.0] - 2026-12-23
 
 The skills are lighter: the 40 `SKILL.md` files went from 746 KB to 661 KB. Skill names, report paths and reference
