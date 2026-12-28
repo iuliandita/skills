@@ -22,6 +22,9 @@ source "$SCRIPT_DIR/scripts/skill-lib.sh"
 unset "${!GIT_TRACE@}" GIT_CURL_VERBOSE
 export GIT_TRACE2=0 GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0
 
+# Only git config reads this file; a fetch would use other remotes than the ones checked.
+unset GIT_CONFIG
+
 SKILLS_SRC="$SCRIPT_DIR/skills"
 CANONICAL_DIR="${SKILLS_CANONICAL_DIR:-$HOME/.agents/skills}"
 MIGRATIONS_FILE="${SKILLS_MIGRATIONS_FILE:-$SCRIPT_DIR/migrations.json}"
@@ -2919,13 +2922,33 @@ list_skills() {
 # 9 signature check, 10 missing tool; after it 1 failure, 6 skipped skills,
 # 8 exec failure.
 
-# A remote name as is; an address, which has a colon and can carry a token,
-# only as a placeholder.
+# True when $2 is the name of a remote with a URL in checkout $1. Anything else
+# is an address, and git config can rewrite even a short one to a URL with a
+# token. Git also takes a name as an address when its URL is empty.
+named_remote() {
+  [[ "$2" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ && -n "$(ugit -C "$1" config --get "remote.$2.url" || true)" ]]
+}
+
+# A remote's name as is, an address only as a placeholder.
 remote_label() {
-  case "$1" in
-    *:*) printf '<url>' ;;
-    *) printf '%s' "$1" ;;
-  esac
+  if [[ -z "$2" ]] || named_remote "$1" "$2"; then
+    printf '%s' "$2"
+  else
+    printf '<address>'
+  fi
+}
+
+# True when $1 is a full ref name, which cannot hold a URL.
+full_ref() {
+  [[ "$1" == refs/* ]] && ugit check-ref-format "$1"
+}
+
+ref_label() {
+  if [[ -z "$1" ]] || full_ref "$1"; then
+    printf '%s' "$1"
+  else
+    printf '<not a full ref name>'
+  fi
 }
 
 ulog() {
@@ -3028,8 +3051,15 @@ UPDATE_FETCH_PID=""
 update_expect_config() {
   local repo="$1" key="$2" want="$3" what="$4" value
   value="$(ugit -C "$repo" config --get "$key")" || value=""
-  [[ "$value" == "$want" ]] \
-    || update_fail 4 "$what is '$(remote_label "$value")' but the saved config says '$(remote_label "$want")'; checkout unchanged"
+  [[ "$value" != "$want" ]] || return 0
+  if [[ "$key" == *.remote ]]; then
+    value="$(remote_label "$repo" "$value")"
+    want="$(remote_label "$repo" "$want")"
+  else
+    value="$(ref_label "$value")"
+    want="$(ref_label "$want")"
+  fi
+  update_fail 4 "$what is '$value' but the saved config says '$want'; checkout unchanged"
 }
 
 # The saved config asked for a signature check: SHA must pass git verify-commit
@@ -3069,7 +3099,7 @@ update_verify_commit() {
 
 run_update() {
   local timeout_s="${SKILLS_UPDATE_TIMEOUT:-300}" wait="${SKILLS_LOCK_WAIT:-0}"
-  local cmd repo branch status old sha head rc timeout_cmd fetch_cmd reasons merge_err git_dir log
+  local cmd repo branch status old sha head rc timeout_cmd url_key fetch_cmd reasons merge_err git_dir log
   # An inherited xtrace would print the saved remote URL.
   { set +x; } 2>/dev/null
   trap 'exit 130' INT
@@ -3109,6 +3139,8 @@ run_update() {
     || -z "$SAVED_SOURCE_UPSTREAM" ]]; then
     update_fail 4 "the saved config has no upstream branch; run install.sh --save on a branch that tracks a remote"
   fi
+  ugit check-ref-format "refs/heads/$SAVED_SOURCE_BRANCH" \
+    || update_fail 4 "source_branch in the saved config is not a branch name; run install.sh --save again"
   harden_git "$repo"
   branch="$(ugit -C "$repo" symbolic-ref --quiet --short HEAD)" \
     || update_fail 4 "HEAD is detached; check out $SAVED_SOURCE_BRANCH"
@@ -3116,15 +3148,17 @@ run_update() {
     || update_fail 4 "on branch $branch but the saved config says $SAVED_SOURCE_BRANCH"
   update_expect_config "$repo" "branch.$branch.remote" "$SAVED_SOURCE_REMOTE" "the upstream remote"
   # Never print either URL: it can carry a token.
+  url_key=""
+  ! named_remote "$repo" "$SAVED_SOURCE_REMOTE" || url_key=" (git config remote.$SAVED_SOURCE_REMOTE.url)"
   [[ "$(ugit -C "$repo" config --get "remote.$SAVED_SOURCE_REMOTE.url" || true)" == "$SAVED_SOURCE_REMOTE_URL" ]] \
-    || update_fail 4 "the remote URL (git config remote.$(remote_label "$SAVED_SOURCE_REMOTE").url) differs from source_remote_url in the saved config; checkout unchanged"
+    || update_fail 4 "the remote URL$url_key differs from source_remote_url in the saved config; checkout unchanged"
   update_expect_config "$repo" "branch.$branch.merge" "$SAVED_SOURCE_UPSTREAM" "the upstream branch"
   status="$(ugit -C "$repo" status --porcelain --untracked-files=all)" || update_fail 4 "git status failed in $repo$(status_reasons "$repo"); run it there to see git's own message; checkout unchanged"
-  [[ -z "$status" ]] || update_fail 4 "$repo has uncommitted or untracked changes (${status%%$'\n'*}); checkout unchanged"
+  [[ -z "$status" ]] || update_fail 4 "$repo has uncommitted or untracked changes; run git status -uall there to list them; checkout unchanged"
   old="$(ugit -C "$repo" rev-parse --verify HEAD)" || update_fail 4 "cannot resolve HEAD in $repo"
   ulog "source checks passed: $repo on $branch at ${old:0:12}"
 
-  ulog "fetching $SAVED_SOURCE_UPSTREAM from $(remote_label "$SAVED_SOURCE_REMOTE") (timeout ${timeout_s}s)"
+  ulog "fetching $(ref_label "$SAVED_SOURCE_UPSTREAM") from $(remote_label "$repo" "$SAVED_SOURCE_REMOTE") (timeout ${timeout_s}s)"
   git_dir="$(ugit -C "$repo" rev-parse --absolute-git-dir)" || git_dir="$repo/.git"
   open_messages "$git_dir"
   # timeout puts git in its own process group, out of reach of a signal sent
@@ -3148,12 +3182,12 @@ run_update() {
   trap 'exit 143' TERM
   reasons="$(git_reasons <&"$MSG_R")"
   close_messages
-  # An address is not printed, so the command reads it from the git config.
-  if [[ "$SAVED_SOURCE_REMOTE" == *:* ]]; then
-    # shellcheck disable=SC2016
-    printf -v fetch_cmd 'git fetch -- "$(git config branch.%q.remote)" %q' "$branch" "$SAVED_SOURCE_UPSTREAM"
-  else
+  # What is not printed, the command reads from the config this run used.
+  if named_remote "$repo" "$SAVED_SOURCE_REMOTE" && full_ref "$SAVED_SOURCE_UPSTREAM"; then
     printf -v fetch_cmd 'git fetch -- %q %q' "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM"
+  else
+    # shellcheck disable=SC2016
+    printf -v fetch_cmd '(unset GIT_CONFIG; git fetch -- "$(git config branch.%q.remote)" "$(git config branch.%q.merge)")' "$branch" "$branch"
   fi
   case "$rc" in
     0) ;;
@@ -3161,7 +3195,7 @@ run_update() {
     *) update_fail 5 "fetch failed (exit $rc$reasons); run $fetch_cmd in $repo to see git's own message; checkout unchanged" ;;
   esac
   sha="$(ugit -C "$repo" rev-parse --verify --quiet 'FETCH_HEAD^{commit}')" \
-    || update_fail 5 "the fetch returned no commit for $SAVED_SOURCE_UPSTREAM; checkout unchanged"
+    || update_fail 5 "the fetch returned no commit for $(ref_label "$SAVED_SOURCE_UPSTREAM"); checkout unchanged"
   rc=0
   ugit -C "$repo" merge-base --is-ancestor "$old" "$sha" || rc=$?
   case "$rc" in

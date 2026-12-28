@@ -416,6 +416,10 @@ test_source_checks() {
   g -C "$F/repo" checkout -q -- migrations.json
   : > "$F/repo/stray"
   expect_refused 4 "untracked file" "uncommitted or untracked changes"
+  [[ "$ERR$OUT" != *stray* ]] || fail "the dirty checkout message printed a path, which can be a remote: $OUT$ERR"
+  run_update_json
+  expect_rc 4 "json untracked file"
+  [[ "$ERR$OUT" != *stray* ]] || fail "the dirty checkout message printed a path with --json: $OUT$ERR"
   rm "$F/repo/stray"
   g -C "$F/repo" config status.showUntrackedFiles no
   mkdir "$F/repo/skills/wip"
@@ -435,21 +439,44 @@ test_source_checks() {
   isolated "$H" "$F/repo/install.sh" --update --json >"$F/out" 2>"$F/err" || true
   ! grep -q -- fixture-token "$F/out" "$F/err" || fail "remote URL mismatch printed the URL's credentials with --json"
   g -C "$F/repo" remote set-url origin "$F/origin.git"
+  # A file only git config reads must not make an address a remote's name.
+  cp "$F/repo/.git/config" "$F/other-config"
+  g config --file "$F/other-config" remote.fixture-token.url x
+  g -C "$F/repo" config branch.main.remote fixture-token
+  conf_set source_remote fixture-token
+  expect_refused 4 "GIT_CONFIG names an address" "the remote URL differs from" GIT_CONFIG="$F/other-config"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "GIT_CONFIG made the update print an address: $OUT$ERR"
+  conf_set source_remote origin
+  g -C "$F/repo" config branch.main.remote origin
+  g -C "$F/repo" remote add upstream "$F/origin.git"
   g -C "$F/repo" config branch.main.remote upstream
   expect_refused 4 "upstream remote changed" "the upstream remote is 'upstream'"
+  g -C "$F/repo" config remote.-team.url "$F/origin.git"
+  g -C "$F/repo" config branch.main.remote -team
+  expect_refused 4 "upstream remote starts with a hyphen" "the upstream remote is '-team'"
   for url in "https://user:fixture-token@example.com/elsewhere.git" "https://user:a fixture-token@example.com/x.git" \
-    "fixture-token@example.com:elsewhere.git"; do
+    "fixture-token@example.com:elsewhere.git" "short/fixture-token"; do
     g -C "$F/repo" config branch.main.remote "$url"
-    expect_refused 4 "upstream remote is $url" "the upstream remote is '<url>'" GIT_TRACE=1 GIT_TRACE2=1
+    expect_refused 4 "upstream remote is $url" "the upstream remote is '<address>'" GIT_TRACE=1 GIT_TRACE2=1
     [[ "$ERR$OUT" != *fixture-token* ]] || fail "upstream remote mismatch printed the credentials in $url"
   done
   g -C "$F/repo" config branch.main.remote origin
   g -C "$F/repo" config branch.main.merge refs/heads/other
-  expect_refused 4 "upstream ref changed" "the upstream branch is"
+  expect_refused 4 "upstream ref changed" "the upstream branch is 'refs/heads/other'"
+  g -C "$F/repo" config branch.main.merge "https://user:fixture-token@example.com/x.git"
+  expect_refused 4 "upstream ref is a URL" "the upstream branch is '<not a full ref name>' but the saved config says 'refs/heads/main'"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "upstream ref mismatch printed a URL: $OUT$ERR"
+  run_update_json
+  expect_rc 4 "json upstream ref is a URL"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "upstream ref mismatch printed a URL with --json: $OUT$ERR"
   g -C "$F/repo" config branch.main.merge refs/heads/main
   conf_set source_repo /elsewhere
   expect_refused 4 "other checkout" "the config was saved from /elsewhere"
   conf_set source_repo "$F/repo"
+  conf_set source_branch "https://user:fixture-token@example.com/x.git"
+  expect_refused 4 "saved branch is a URL" "source_branch in the saved config is not a branch name"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "a saved branch that is a URL was printed: $OUT$ERR"
+  conf_set source_branch main
   conf_set source_upstream ""
   expect_refused 4 "no saved upstream" "has no upstream branch"
   conf_set source_upstream refs/heads/main
@@ -745,10 +772,18 @@ EOF
   [[ ! -e "$F/got-credential" ]] || fail "a credential was obtained"
 }
 
+# suggested_fetch [VAR=value...]: output of the command a failed fetch suggests.
+suggested_fetch() {
+  local cmd
+  cmd="$(sed -n "s/.*); run \\(.*\\) in .* to see git's own message.*/\\1/p" <<< "$ERR")"
+  [[ -n "$cmd" ]] || fail "no command suggested: $ERR"
+  (cd "$F/repo" && isolated "$H" "$@" bash -c "$cmd" 2>&1) || true
+}
+
 # Git's stderr can show the remote in many forms, so only known reasons of a
 # failed fetch are printed. A saved remote may itself be an address.
 test_fetch_output_hides_the_remote() {
-  local trace url="leak::https://user:a fixture-token@example.invalid/skills.git"
+  local remote trace url="leak::https://user:a fixture-token@example.invalid/skills.git"
   new_fixture --tool claude
   mkdir "$F/helpers"
   cat > "$F/helpers/git-remote-leak" <<'EOF'
@@ -768,7 +803,7 @@ EOF
   g -C "$F/repo" config branch.main.remote "$url"
   isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
   g -C "$F/repo" config core.fsmonitor "$F/helpers/fsmonitor"
-  expect_refused 5 "fetch error" ": could not resolve host, does not appear to be a git repository, permission denied, repository not found, returned error: 403); run git fetch -- \"\$(git config branch.main.remote)\" refs/heads/main in" \
+  expect_refused 5 "fetch error" ": could not resolve host, does not appear to be a git repository, permission denied, repository not found, returned error: 403); run (unset GIT_CONFIG; git fetch .*) in $F/repo to see" \
     PATH="$F/helpers:$SAFE_PATH" GIT_TRACE=1
   [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the remote: $OUT$ERR"
   for trace in 1 3 4; do
@@ -778,6 +813,41 @@ EOF
     python3 -c 'import json, sys; json.loads(open(sys.argv[1], "rb").read().decode("utf-8"))' "$F/out" \
       || fail "a failed fetch gave invalid JSON with GIT_TRACE=$trace"
   done
+
+  # An address without a colon can still become a URL with a token. Git takes
+  # a configured remote as one when its URL is empty or its name starts with /.
+  g -C "$F/repo" config "url.leak::https://user:.insteadOf" short
+  g -C "$F/repo" config --add "url.leak::https://user:.insteadOf" /short
+  g -C "$F/repo" config remote.short-fixture-token.url ""
+  g -C "$F/repo" config remote./short/fixture-token.url "$F/origin.git"
+  g config --file "$F/other-config" branch.main.remote origin
+  g config --file "$F/other-config" branch.main.merge refs/heads/main
+  for remote in short/fixture-token short-fixture-token /short/fixture-token; do
+    g -C "$F/repo" config branch.main.remote "$remote"
+    isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+    expect_refused 5 "fetch error with the address $remote" "run (unset GIT_CONFIG; git fetch .*) in $F/repo to see" \
+      PATH="$F/helpers:$SAFE_PATH"
+    [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the address $remote: $OUT$ERR"
+    [[ "$(suggested_fetch PATH="$F/helpers:$SAFE_PATH" LANGUAGE=C GIT_CONFIG="$F/other-config")" == *fixture-token.invalid* ]] \
+      || fail "the suggested command did not use the address $remote"
+    run_update_json PATH="$F/helpers:$SAFE_PATH"
+    expect_rc 5 "json fetch error with the address $remote"
+    [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed the address $remote with --json: $OUT$ERR"
+  done
+
+  # The upstream ref can hold a URL too, saved or not.
+  g -C "$F/repo" config branch.main.merge "https://user:fixture-token@example.invalid/x.git"
+  isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+  expect_refused 5 "fetch error with a URL as the upstream ref" "run (unset GIT_CONFIG; git fetch .*) in $F/repo to see" PATH="$F/helpers:$SAFE_PATH"
+  [[ "$ERR$OUT" != *fixture-token* ]] || fail "a failed fetch printed a URL in the upstream ref: $OUT$ERR"
+  # The suggested command must fail like the update did.
+  g -C "$F/repo" config remote.team/upstream.url "$F/origin.git"
+  g -C "$F/repo" config branch.main.remote team/upstream
+  g -C "$F/repo" config branch.main.merge refs/heads/missing
+  isolated "$H" "$F/repo/install.sh" --save --tool claude >/dev/null || fail "re-save failed"
+  expect_refused 5 "fetch of a missing ref" "couldn't find remote ref"
+  [[ "$(suggested_fetch)" == *"couldn't find remote ref refs/heads/missing"* ]] || fail "the suggested command did not fetch the missing ref"
+  g -C "$F/repo" config branch.main.merge refs/heads/main
 
   # Tracing must not reach a fetch or an apply that succeeds either.
   g -C "$F/repo" config --unset core.fsmonitor

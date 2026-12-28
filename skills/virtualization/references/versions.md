@@ -7,7 +7,7 @@ pins:
     source: "https://pve.proxmox.com/wiki/Roadmap"
   - tool: "Proxmox Backup Server"
     version: "4.2"
-    source: "https://pbs.proxmox.com/wiki/index.php/Roadmap"
+    source: "https://pbs.proxmox.com/docs/"
   - tool: "bpg/proxmox (Terraform)"
     version: "0.115.0"
     source: "https://github.com/bpg/terraform-provider-proxmox/releases"
