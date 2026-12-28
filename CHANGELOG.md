@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Bug Fixes
 
-* **install:** `install.sh --update` no longer prints a remote address, which can hold a token, in its own messages, git's errors, git traces or shell tracing. It names known causes of a failure and says how to see git's own message; after a failed fast-forward that message is saved in `skills-update.log` in the checkout's git directory ([#544](https://github.com/iuliandita/skills/issues/544), [#550](https://github.com/iuliandita/skills/pull/550), [#551](https://github.com/iuliandita/skills/pull/551)).
+* **install:** `install.sh --update` no longer prints a remote URL or `host:path` address, which can hold a token, in its own messages, git's errors, git traces or shell tracing. A remote that is a local path is still shown. It names known causes of a failure and says how to see git's own message; after a failed fast-forward that message is saved in `skills-update.log` in the checkout's git directory ([#544](https://github.com/iuliandita/skills/issues/544), [#550](https://github.com/iuliandita/skills/pull/550), [#551](https://github.com/iuliandita/skills/pull/551)).
 
 ## [4.2.0] - 2026-12-23
 
