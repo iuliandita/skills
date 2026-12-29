@@ -196,7 +196,7 @@ CMD ["bun", "run", "dist/index.js"]
 
 ```dockerfile
 # syntax=docker/dockerfile:1
-FROM golang:1.26 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod \
@@ -248,7 +248,7 @@ Always use a venv in the container (Python 3.12+ externally managed). Use either
 
 ```dockerfile
 # syntax=docker/dockerfile:1
-FROM rust:1.99-slim AS build
+FROM rust:1.100-slim AS build
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 RUN mkdir src && echo "fn main() {}" > src/main.rs
@@ -400,5 +400,5 @@ For variant builds (alpine, distroless), use separate Dockerfile targets or `--b
 - **Distroless has no shell**: `docker exec -it ... sh` won't work. Use ephemeral debug containers or Chainguard dev variants for debugging.
 - **Scratch has no CA certs**: copy `/etc/ssl/certs/ca-certificates.crt` from the build stage for HTTPS.
 - **Go `CGO_ENABLED=0`**: required for scratch/distroless. With CGO enabled, you need glibc in the runtime image.
-- **Multi-arch + distroless**: Google distroless images support amd64 + arm64. Chainguard Wolfi images support both too. When using `--platform` in multi-stage builds, the build stage platform and runtime stage platform are independent - `FROM --platform=$BUILDPLATFORM golang:1.26 AS build` cross-compiles on the host arch, then `FROM gcr.io/distroless/static-debian13` uses the target arch automatically.
+- **Multi-arch + distroless**: Google distroless images support amd64 + arm64. Chainguard Wolfi images support both too. When using `--platform` in multi-stage builds, the build stage platform and runtime stage platform are independent - `FROM --platform=$BUILDPLATFORM golang:1.27 AS build` cross-compiles on the host arch, then `FROM gcr.io/distroless/static-debian13` uses the target arch automatically.
 - **pip `--no-cache-dir` vs cache mounts**: pick one approach. With `--mount=type=cache,target=/root/.cache/pip`, pip caches to the mount (fast rebuilds) - don't add `--no-cache-dir` or it defeats the mount. Without cache mounts, use `--no-cache-dir` to avoid caching in the image layer.
