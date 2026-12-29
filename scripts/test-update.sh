@@ -409,7 +409,7 @@ expect_refused() {
 }
 
 test_source_checks() {
-  local url
+  local cmd url
   new_fixture --tool claude
   printf 'x\n' >> "$F/repo/migrations.json"
   expect_refused 4 "dirty tracked file" "uncommitted or untracked changes"
@@ -434,7 +434,12 @@ test_source_checks() {
   expect_refused 4 "detached HEAD" "HEAD is detached"
   g -C "$F/repo" checkout -q main
   g -C "$F/repo" remote set-url origin "https://user:fixture-token@example.com/elsewhere.git"
-  expect_refused 4 "remote URL changed" "the remote URL (git config remote.origin.url) differs"
+  expect_refused 4 "remote URL changed" "the remote URL (env .* remote.origin.url) differs"
+  # The suggested command must work in any directory and with GIT_CONFIG set.
+  cmd="$(sed -n 's/.*the remote URL (\(.*\)) differs from.*/\1/p' <<< "$ERR")"
+  g config --file "$F/url-config" remote.origin.url other
+  [[ "$(cd "$F/dev" && isolated "$H" GIT_CONFIG="$F/url-config" bash -c "$cmd")" == "https://user:fixture-token@example.com/elsewhere.git" ]] \
+    || fail "the suggested command did not show the changed URL: $cmd"
   [[ "$ERR$(cat "$F/out")" != *fixture-token* ]] || fail "remote URL mismatch printed the URL's credentials"
   isolated "$H" "$F/repo/install.sh" --update --json >"$F/out" 2>"$F/err" || true
   ! grep -q -- fixture-token "$F/out" "$F/err" || fail "remote URL mismatch printed the URL's credentials with --json"

@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Bug Fixes
+
+* **install:** the command that `install.sh --update` suggests when the remote URL changed shows that checkout's URL from any directory, also with `GIT_CONFIG` set.
+
 ## [4.2.1] - 2026-12-29
 
 ### Bug Fixes
