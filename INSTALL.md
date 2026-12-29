@@ -472,6 +472,9 @@ branch tracks a remote, then schedule the update:
    saved `source_repo`, it is on the saved branch,
    the branch's remote, that remote's URL, and the upstream ref match the saved values, and
    `git status --porcelain --untracked-files=all` is empty (untracked files count).
+   Messages show a remote only by its configured name (letters, digits, `.`, `_`, `-`). Any
+   other address can carry a token, so it appears as `<address>`, and an upstream that is not
+   a full ref name is not shown. A dirty checkout is reported without its file names.
 4. Fetches the saved upstream ref under `timeout -k 10 ${SKILLS_UPDATE_TIMEOUT:-300}`, with
    hooks disabled, and pins the result to a commit SHA. HEAD must be an ancestor of that
    commit; local commits or a rewritten upstream mean exit 4.
@@ -480,7 +483,9 @@ branch tracks a remote, then schedule the update:
    it was.
 6. Fast-forwards with `git merge --ff-only <sha>` (hooks disabled) and checks HEAD is that
    SHA. If the fast-forward fails partway and leaves the working tree changed, the run exits
-   1 instead of 5; restore the checkout to HEAD before the next run.
+   1 instead of 5; clean the checkout before the next run, but keep any edits you made
+   while it ran. The error names the file with git's own message,
+   `skills-update.log` in the checkout's git directory, if it could be saved.
 7. Replaces itself with the checkout's own, now updated `install.sh`, which inherits the
    lock and applies the saved selection. New installer code therefore runs in the same
    locked run that fetched it.

@@ -17,6 +17,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=./scripts/skill-lib.sh
 source "$SCRIPT_DIR/scripts/skill-lib.sh"
 
+# Git traces print remote URLs, which can carry a token, and can go to any open
+# file descriptor. 0 also overrides a trace2 target in gitconfig.
+unset "${!GIT_TRACE@}" GIT_CURL_VERBOSE
+export GIT_TRACE2=0 GIT_TRACE2_EVENT=0 GIT_TRACE2_PERF=0
+
+# Only git config reads this file; a fetch would use other remotes than the ones checked.
+unset GIT_CONFIG
+
 SKILLS_SRC="$SCRIPT_DIR/skills"
 CANONICAL_DIR="${SKILLS_CANONICAL_DIR:-$HOME/.agents/skills}"
 MIGRATIONS_FILE="${SKILLS_MIGRATIONS_FILE:-$SCRIPT_DIR/migrations.json}"
@@ -2914,6 +2922,35 @@ list_skills() {
 # 9 signature check, 10 missing tool; after it 1 failure, 6 skipped skills,
 # 8 exec failure.
 
+# True when $2 is the name of a remote with a URL in checkout $1. Anything else
+# is an address, and git config can rewrite even a short one to a URL with a
+# token. Git also takes a name as an address when its URL is empty.
+named_remote() {
+  [[ "$2" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ && -n "$(ugit -C "$1" config --get "remote.$2.url" || true)" ]]
+}
+
+# A remote's name as is, an address only as a placeholder.
+remote_label() {
+  if [[ -z "$2" ]] || named_remote "$1" "$2"; then
+    printf '%s' "$2"
+  else
+    printf '<address>'
+  fi
+}
+
+# True when $1 is a full ref name, which cannot hold a URL.
+full_ref() {
+  [[ "$1" == refs/* ]] && ugit check-ref-format "$1"
+}
+
+ref_label() {
+  if [[ -z "$1" ]] || full_ref "$1"; then
+    printf '%s' "$1"
+  else
+    printf '<not a full ref name>'
+  fi
+}
+
 ulog() {
   printf '%s update: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"
 }
@@ -2936,9 +2973,77 @@ harden_git() {
 }
 
 # Git for the update paths, without fd 9: a daemon git starts (fsmonitor, auto
-# gc or maintenance) must not keep holding the installer lock.
+# gc or maintenance) must not keep holding the installer lock. Its stderr can
+# show the remote URL, and a URL can carry a token, so it is dropped.
 ugit() {
-  git "$@" 9>&-
+  git "$@" 2>/dev/null 9>&-
+}
+
+# Known reasons for the git messages on stdin. Only the labels below are
+# printed, never text from the messages: they can show the remote URL, its user
+# or its path in any form. The labels are in English, so git runs with
+# LANGUAGE=C where this reads its messages; LC_ALL=C would also change the
+# character set of the user's checkout filters.
+git_reasons() {
+  local -x LC_ALL=C
+  local text label found=""
+  text="$(tr -d '\000')"
+  text="${text,,}"
+  # Git puts the URL or the filter's name inside these messages.
+  [[ "$text" != *"repository '"*"' not found"* ]] || text+=" repository not found"
+  [[ "$text" != *"smudge filter "*" failed"* ]] || text+=" checkout filter failed"
+  for label in "authentication failed" "bad index version" "cannot lock ref" "certificate" \
+    "checkout filter failed" "connection closed" "connection refused" "connection reset" \
+    "connection timed out" "could not connect to" "could not read password" "could not read username" \
+    "could not resolve host" "couldn't find remote ref" "disk quota exceeded" \
+    "does not appear to be a git repository" "early eof" "failed to connect to" \
+    "host key verification failed" "hung up unexpectedly" "index file corrupt" "index file open failed" \
+    "index file smaller than expected" "network is unreachable" "no route to host" \
+    "no space left on device" "operation timed out" "permission denied" "read-only file system" \
+    "repository not found" "unable to write new index file" "would be overwritten by merge"; do
+    [[ "$text" != *"$label"* ]] || found+=", $label"
+  done
+  [[ ! "$text" =~ returned\ error:\ ([0-9]{3}) ]] || found+=", returned error: ${BASH_REMATCH[1]}"
+  printf '%s' "${found:+: ${found#, }}"
+}
+
+# Opens a file for git's messages as $MSG_W and $MSG_R, in TMPDIR or else in
+# the git directory $1. A file, because a pipe
+# would wait for every process git leaves behind; unlinked, so nothing stays on
+# a signal; free descriptors, because an ssh wrapper may read one the caller
+# opened; >| because mktemp made the file and noclobber may be set. If it
+# cannot be opened, git still runs and its messages are lost.
+MSG_W=""
+MSG_R=""
+open_messages() {
+  local dir file
+  for dir in "${TMPDIR:-/tmp}" "$1"; do
+    [[ -n "$dir" ]] || continue
+    file="$(mktemp "$dir/skills-update.XXXXXX" 2>/dev/null)" || continue
+    if { exec {MSG_W}>|"$file"; } 2>/dev/null; then
+      if { exec {MSG_R}<"$file"; } 2>/dev/null; then
+        rm -f "$file"
+        return 0
+      fi
+      exec {MSG_W}>&-
+    fi
+    rm -f "$file"
+  done
+  exec {MSG_W}>/dev/null
+  exec {MSG_R}</dev/null
+}
+
+close_messages() {
+  exec {MSG_W}>&-
+  exec {MSG_R}<&-
+}
+
+# Why git status fails in $1; ugit dropped the message.
+status_reasons() {
+  open_messages "$(ugit -C "$1" rev-parse --absolute-git-dir || true)"
+  LANGUAGE=C git -C "$1" status --porcelain >/dev/null 2>&"$MSG_W" {MSG_W}>&- {MSG_R}<&- 9>&- || true
+  git_reasons <&"$MSG_R"
+  close_messages
 }
 
 UPDATE_FETCH_PID=""
@@ -2946,7 +3051,15 @@ UPDATE_FETCH_PID=""
 update_expect_config() {
   local repo="$1" key="$2" want="$3" what="$4" value
   value="$(ugit -C "$repo" config --get "$key")" || value=""
-  [[ "$value" == "$want" ]] || update_fail 4 "$what is '$value' but the saved config says '$want'; checkout unchanged"
+  [[ "$value" != "$want" ]] || return 0
+  if [[ "$key" == *.remote ]]; then
+    value="$(remote_label "$repo" "$value")"
+    want="$(remote_label "$repo" "$want")"
+  else
+    value="$(ref_label "$value")"
+    want="$(ref_label "$want")"
+  fi
+  update_fail 4 "$what is '$value' but the saved config says '$want'; checkout unchanged"
 }
 
 # The saved config asked for a signature check: SHA must pass git verify-commit
@@ -2986,7 +3099,9 @@ update_verify_commit() {
 
 run_update() {
   local timeout_s="${SKILLS_UPDATE_TIMEOUT:-300}" wait="${SKILLS_LOCK_WAIT:-0}"
-  local cmd repo branch status old sha head rc timeout_cmd
+  local cmd repo branch status old sha head rc timeout_cmd url_key fetch_cmd reasons merge_err git_dir log
+  # An inherited xtrace would print the saved remote URL.
+  { set +x; } 2>/dev/null
   trap 'exit 130' INT
   trap 'exit 143' TERM
   # macOS package managers install GNU coreutils with a g prefix.
@@ -3024,25 +3139,33 @@ run_update() {
     || -z "$SAVED_SOURCE_UPSTREAM" ]]; then
     update_fail 4 "the saved config has no upstream branch; run install.sh --save on a branch that tracks a remote"
   fi
+  ugit check-ref-format "refs/heads/$SAVED_SOURCE_BRANCH" \
+    || update_fail 4 "source_branch in the saved config is not a branch name; run install.sh --save again"
   harden_git "$repo"
   branch="$(ugit -C "$repo" symbolic-ref --quiet --short HEAD)" \
     || update_fail 4 "HEAD is detached; check out $SAVED_SOURCE_BRANCH"
   [[ "$branch" == "$SAVED_SOURCE_BRANCH" ]] \
     || update_fail 4 "on branch $branch but the saved config says $SAVED_SOURCE_BRANCH"
   update_expect_config "$repo" "branch.$branch.remote" "$SAVED_SOURCE_REMOTE" "the upstream remote"
-  update_expect_config "$repo" "remote.$SAVED_SOURCE_REMOTE.url" "$SAVED_SOURCE_REMOTE_URL" "the remote URL"
+  # Never print either URL: it can carry a token.
+  url_key=""
+  ! named_remote "$repo" "$SAVED_SOURCE_REMOTE" || url_key=" (git config remote.$SAVED_SOURCE_REMOTE.url)"
+  [[ "$(ugit -C "$repo" config --get "remote.$SAVED_SOURCE_REMOTE.url" || true)" == "$SAVED_SOURCE_REMOTE_URL" ]] \
+    || update_fail 4 "the remote URL$url_key differs from source_remote_url in the saved config; checkout unchanged"
   update_expect_config "$repo" "branch.$branch.merge" "$SAVED_SOURCE_UPSTREAM" "the upstream branch"
-  status="$(ugit -C "$repo" status --porcelain --untracked-files=all)" || update_fail 4 "git status failed in $repo"
-  [[ -z "$status" ]] || update_fail 4 "$repo has uncommitted or untracked changes (${status%%$'\n'*}); checkout unchanged"
+  status="$(ugit -C "$repo" status --porcelain --untracked-files=all)" || update_fail 4 "git status failed in $repo$(status_reasons "$repo"); run it there to see git's own message; checkout unchanged"
+  [[ -z "$status" ]] || update_fail 4 "$repo has uncommitted or untracked changes; run git status -uall there to list them; checkout unchanged"
   old="$(ugit -C "$repo" rev-parse --verify HEAD)" || update_fail 4 "cannot resolve HEAD in $repo"
   ulog "source checks passed: $repo on $branch at ${old:0:12}"
 
-  ulog "fetching $SAVED_SOURCE_UPSTREAM from $SAVED_SOURCE_REMOTE (timeout ${timeout_s}s)"
+  ulog "fetching $(ref_label "$SAVED_SOURCE_UPSTREAM") from $(remote_label "$repo" "$SAVED_SOURCE_REMOTE") (timeout ${timeout_s}s)"
+  git_dir="$(ugit -C "$repo" rev-parse --absolute-git-dir)" || git_dir="$repo/.git"
+  open_messages "$git_dir"
   # timeout puts git in its own process group, out of reach of a signal sent
   # to this shell, and a trap would only run once it exits. Waiting on it as a
   # job lets a signal end the wait and be forwarded.
-  "$timeout_cmd" -k 10 "$timeout_s" git -C "$repo" -c core.hooksPath=/dev/null fetch --quiet --no-tags \
-    --no-recurse-submodules -- "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM" </dev/null 9>&- &
+  LANGUAGE=C "$timeout_cmd" -k 10 "$timeout_s" git -C "$repo" -c core.hooksPath=/dev/null fetch --quiet --no-tags \
+    --no-recurse-submodules -- "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM" </dev/null 2>&"$MSG_W" {MSG_W}>&- {MSG_R}<&- 9>&- &
   UPDATE_FETCH_PID=$!
   trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 130' INT
   trap 'kill -TERM "$UPDATE_FETCH_PID" 2>/dev/null || true; wait "$UPDATE_FETCH_PID" 2>/dev/null || true; exit 143' TERM
@@ -3057,19 +3180,28 @@ run_update() {
   done
   trap 'exit 130' INT
   trap 'exit 143' TERM
+  reasons="$(git_reasons <&"$MSG_R")"
+  close_messages
+  # What is not printed, the command reads from the config this run used.
+  if named_remote "$repo" "$SAVED_SOURCE_REMOTE" && full_ref "$SAVED_SOURCE_UPSTREAM"; then
+    printf -v fetch_cmd 'git fetch -- %q %q' "$SAVED_SOURCE_REMOTE" "$SAVED_SOURCE_UPSTREAM"
+  else
+    # shellcheck disable=SC2016
+    printf -v fetch_cmd '(unset GIT_CONFIG; git fetch -- "$(git config branch.%q.remote)" "$(git config branch.%q.merge)")' "$branch" "$branch"
+  fi
   case "$rc" in
     0) ;;
     124|137) update_fail 5 "fetch timed out after ${timeout_s}s; checkout unchanged" ;;
-    *) update_fail 5 "fetch failed (exit $rc); checkout unchanged" ;;
+    *) update_fail 5 "fetch failed (exit $rc$reasons); run $fetch_cmd in $repo to see git's own message; checkout unchanged" ;;
   esac
   sha="$(ugit -C "$repo" rev-parse --verify --quiet 'FETCH_HEAD^{commit}')" \
-    || update_fail 5 "the fetch returned no commit for $SAVED_SOURCE_UPSTREAM; checkout unchanged"
+    || update_fail 5 "the fetch returned no commit for $(ref_label "$SAVED_SOURCE_UPSTREAM"); checkout unchanged"
   rc=0
   ugit -C "$repo" merge-base --is-ancestor "$old" "$sha" || rc=$?
   case "$rc" in
     0) ;;
     1) update_fail 4 "HEAD ${old:0:12} is not an ancestor of upstream ${sha:0:12} (local commits or a rewritten upstream); checkout unchanged" ;;
-    *) update_fail 5 "cannot compare HEAD with upstream (exit $rc); checkout unchanged" ;;
+    *) update_fail 5 "cannot compare HEAD with upstream (exit $rc); run git fsck in $repo to check for damage; checkout unchanged" ;;
   esac
 
   if [[ "$old" == "$sha" ]]; then
@@ -3078,13 +3210,37 @@ run_update() {
     [[ "$SAVED_VERIFY_SIGNATURE" != true ]] \
       || update_verify_commit "$repo" "$sha" "$old" "$timeout_cmd" "$timeout_s"
     ulog "fast-forwarding ${old:0:12}..${sha:0:12}"
-    if ! ugit -C "$repo" -c core.hooksPath=/dev/null merge --ff-only --quiet "$sha" </dev/null; then
+    open_messages "$git_dir"
+    rc=0
+    LANGUAGE=C git -C "$repo" -c core.hooksPath=/dev/null merge --ff-only --quiet "$sha" \
+      </dev/null >&"$MSG_W" 2>&1 {MSG_W}>&- {MSG_R}<&- 9>&- || rc=$?
+    # Filters can print any bytes, and a UTF-8 tr may refuse them.
+    merge_err=""
+    (( rc == 0 )) || merge_err="$(LC_ALL=C tr -d '\000' <&"$MSG_R")" || merge_err=""
+    close_messages
+    if (( rc != 0 )); then
+      reasons="$(printf '%s' "$merge_err" | git_reasons)"
       head="$(ugit -C "$repo" rev-parse --verify HEAD 2>/dev/null)" || head=""
       status="$(ugit -C "$repo" status --porcelain --untracked-files=all 2>/dev/null)" || status="unknown"
-      if [[ "$head" == "$old" && -z "$status" ]]; then
-        update_fail 5 "fast-forward to ${sha:0:12} failed; HEAD is still ${old:0:12} and the working tree is unchanged"
+      [[ ! -e "$git_dir/index.lock" ]] \
+        || reasons=": $git_dir/index.lock exists, so another git process is running or one crashed"
+      # The full message can hold a URL, so it goes to a private file next to
+      # the config that has the same URL. mktemp keeps it private even where a
+      # default ACL overrides the umask; macOS can also add an inherited ACL.
+      if [[ -z "$merge_err" || -d "$git_dir/skills-update.log" ]]; then
+        log=""
+      elif log="$(mktemp "$git_dir/skills-update.log.XXXXXX" 2>/dev/null)" \
+        && ! { { [[ "$OSTYPE" != darwin* ]] || /bin/chmod -N "$log"; } && printf '%s\n' "$merge_err" >| "$log" && mv -f "$log" "$git_dir/skills-update.log"; } 2>/dev/null; then
+        rm -f "$log"
+        log=""
       fi
-      update_fail 1 "fast-forward to ${sha:0:12} failed partway; HEAD is ${head:-unknown} and the working tree may be partly updated; it was clean before, so restore it to HEAD, then rerun install.sh --update"
+      if [[ -n "$log" ]]; then
+        reasons+=" (git's own message is in $git_dir/skills-update.log)"
+      fi
+      if [[ "$head" == "$old" && -z "$status" ]]; then
+        update_fail 5 "fast-forward to ${sha:0:12} failed$reasons; HEAD is still ${old:0:12} and the working tree is unchanged"
+      fi
+      update_fail 1 "fast-forward to ${sha:0:12} failed$reasons; HEAD is ${head:-unknown} and the working tree may hold part of the update or edits made while it ran; check git status and git diff in $repo and keep your own edits before you clean it, then rerun install.sh --update"
     fi
   fi
   head="$(ugit -C "$repo" rev-parse --verify HEAD)" || head=""
@@ -3454,6 +3610,7 @@ run_apply_update() {
   local new="$1" old="$2" repo head status tool dest skill hint
   local -a tools=() skills=() canonical_ok=() opencode_ready=()
   local -A dest_done=()
+  { set +x; } 2>/dev/null
   trap 'exit 130' INT
   trap 'exit 143' TERM
   CONFIG_FAIL_EXIT=1
@@ -3475,7 +3632,7 @@ sys.exit((a.st_dev, a.st_ino) != (b.st_dev, b.st_ino))' "$(install_lock_dir)/ins
     || update_fail 1 "$SCRIPT_DIR is not the saved checkout $SAVED_SOURCE_REPO"
   head="$(ugit -C "$repo" rev-parse --verify HEAD 2>/dev/null)" || head=""
   [[ "$head" == "$new" ]] || update_fail 1 "HEAD is ${head:-unknown}, not $new; rerun install.sh --update"
-  status="$(ugit -C "$repo" status --porcelain --untracked-files=all)" || update_fail 1 "git status failed in $repo; HEAD is at $new"
+  status="$(ugit -C "$repo" status --porcelain --untracked-files=all)" || update_fail 1 "git status failed in $repo$(status_reasons "$repo"); HEAD is at $new"
   [[ -z "$status" ]] || update_fail 1 "$repo changed during the update; HEAD is at $new; clean it and rerun install.sh --update"
 
   ulog "applying ${new:0:12} with $SAVED_CONFIG_PATH"
