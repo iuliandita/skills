@@ -5,10 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [4.2.2] - 2026-12-30
+
 ### Bug Fixes
 
 * **anti-slop:** the old skill page works again. It points to `code-simplification` for code and `anti-ai-prose` for text, and default installs skip it ([#560](https://github.com/iuliandita/skills/issues/560)).
 * **install:** the command that `install.sh --update` suggests when the remote URL changed shows that checkout's URL from any directory, also with `GIT_CONFIG` set.
+
+### Dependencies
+
+* semgrep, katex and the docker example images updated ([#558](https://github.com/iuliandita/skills/pull/558)).
 
 ## [4.2.1] - 2026-12-29
 
@@ -798,7 +804,8 @@ installer, the gate scripts and the workflows.
 
 - Bootstrap baseline before release-please automation.
 
-[Unreleased]: https://github.com/iuliandita/skills/compare/v4.2.1...HEAD
+[Unreleased]: https://github.com/iuliandita/skills/compare/v4.2.2...HEAD
+[4.2.2]: https://github.com/iuliandita/skills/compare/v4.2.1...v4.2.2
 [4.2.1]: https://github.com/iuliandita/skills/compare/v4.2.0...v4.2.1
 [4.2.0]: https://github.com/iuliandita/skills/compare/v4.1.1...v4.2.0
 [4.1.1]: https://github.com/iuliandita/skills/compare/v4.1.0...v4.1.1
