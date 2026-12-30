@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Bug Fixes
+
+* **synology-dsm:** the btrfs recovery steps use `nologreplay`, so a read-only mount no longer writes to the only copy. The overlay and fingerprint steps are now scripts that check the scratch disk, the origin's mounts and the mapping, and stop on any failure. The flag example only reads, and wrong safety claims are gone ([#562](https://github.com/iuliandita/skills/issues/562)).
+
 ## [4.2.2] - 2026-12-30
 
 ### Bug Fixes
