@@ -155,7 +155,8 @@ parent relationship with `btrfs subvolume list -p` before using the ioctl in sec
 `dmesg` shows `failed to load usrquota subtree <id>`, followed by `open_ctree failed`. The ID is the
 subtree being processed, not the damaged child. The message says the walk failed, not why: a failed
 memory allocation or damage in the parent's own quota records gives the same line, and may need a
-different answer.
+different answer. The line ends in `ret=<errno>`. Do not read `ret=-12` as out of memory: this build
+returns -12 for an unreadable subvolume root block too, and that is what the source NAS logged.
 
 The mount option and the flag are not interchangeable. `no_quota_tree` skips both quota trees. The flag
 acts later, after the parent's own accounting is loaded, and only skips the parent's children.
@@ -255,9 +256,10 @@ It protects only what goes through its own mapping. It does not undo direct writ
 the RAID or LVM below it, or to other members of a multi-device filesystem. This recipe assumes one
 btrfs block device on an assembled, stable array.
 
-Everything in this section runs in a root shell (`sudo -i`). The two scripts below were tested against
+Everything in this section runs in a root shell (`sudo -i`). The scripts below were tested against
 mock commands only, **never on a NAS**. The recovery ran the underlying `truncate`, `losetup` and
-`dmsetup` commands by hand. Read them before you run them.
+`dmsetup` commands by hand. Read them before you run them. Save all of them in one directory on the
+system disk or in `/root`, and run them from there.
 
 Confirm the device first - `cachedev_0` is volume 1 on a single-volume unit, not a universal
 name. Check `lvs` and `btrfs filesystem show` before substituting it into anything.
@@ -292,8 +294,8 @@ a second internal volume works. NFS or iSCSI adds a failure mode mid-repair. The
 that stores the COW file on the origin.
 
 `df` on a missing mount point silently reports the system disk, so the script checks the exact mount
-point. It takes the origin, that mount point and a COW size in GiB. It stops on any failed check and
-removes only what it created:
+point. It takes the origin, that mount point and a COW size in GiB. It stops on any failed check and removes
+nothing: if it got far enough to create something, it says what is left, and you decide:
 
 ```sh
 #!/bin/sh
@@ -301,33 +303,31 @@ removes only what it created:
 set -eu
 umask 077
 ORIGIN=$1 SCRATCH=$2 COW_GB=$3
-RUN= COW= LOOP= MAPPED=
+RUN= LOOP= NAME=
 die() { echo "STOP: $*" >&2; exit 1; }
 devno() {
   set -- $(stat -Lc '%t %T' "$1")
   [ $# -eq 2 ] || return 1
   echo "$((0x$1)):$((0x$2))"
 }
-undo() {                                   # only what this run created
+report() {                                 # never removes anything
   rc=$?
-  [ "$rc" -ne 0 ] || return 0
-  [ -z "$MAPPED" ] || dmsetup remove "$NAME" || true
-  [ -z "$LOOP" ] || losetup -d "$LOOP" || true
-  [ -z "$COW" ] || rm -f "$COW"
-  [ -z "$RUN" ] || rmdir "$RUN" || true
+  [ "$rc" -ne 0 ] && [ -n "$RUN" ] || return 0
+  echo "left behind: run directory $RUN, loop ${LOOP:-none}, mapping name $NAME" >&2
+  echo "check each one before you remove it; the loop may not be yours" >&2
 }
-trap undo EXIT
+trap report EXIT
 
 [ "$(id -u)" -eq 0 ] || die "run as root"
 [ -b "$ORIGIN" ] || die "$ORIGIN is not a block device"
-origin_no=$(devno "$ORIGIN")
+origin_no=$(devno "$ORIGIN") || die "cannot read the device number of $ORIGIN"
 
 # the origin must not be mounted anywhere, under any name
 while read -r src mnt type rest; do
   [ "$type" = btrfs ] || continue
   [ -b "$src" ] || die "cannot identify $src, mounted on $mnt"
   case "$src" in /dev/mapper/ovl-*) die "an older overlay is still mounted on $mnt" ;; esac
-  no=$(devno "$src")
+  no=$(devno "$src") || die "cannot read the device number of $src"
   [ "$no" != "$origin_no" ] || die "the origin is mounted on $mnt"
 done < /proc/mounts
 
@@ -336,10 +336,14 @@ set -- $(awk -v m="$SCRATCH" '$2 == m { print $1, $3 }' /proc/mounts)
 [ $# -eq 2 ] || die "$SCRATCH is not exactly one mount point"
 case "$2" in ext4|btrfs) ;; *) die "$SCRATCH is $2, need ext4 or btrfs" ;; esac
 [ -b "$1" ] || die "$SCRATCH is not on a local block device"
-[ "$(stat -c %d "$SCRATCH")" != "$(stat -c %d /)" ] || die "$SCRATCH is the system filesystem"
-no=$(devno "$1")
+scratch_fs=$(stat -c %d "$SCRATCH")
+root_fs=$(stat -c %d /)
+[ -n "$scratch_fs" ] && [ -n "$root_fs" ] || die "cannot identify the scratch or system filesystem"
+[ "$scratch_fs" != "$root_fs" ] || die "$SCRATCH is the system filesystem"
+no=$(devno "$1") || die "cannot read the device number of $1"
 [ "$no" != "$origin_no" ] || die "$SCRATCH is on the origin"
 free_kb=$(df -Pk "$SCRATCH" | awk 'NR == 2 { print $4 }')
+[ -n "$free_kb" ] || die "cannot read free space on $SCRATCH"
 [ "$free_kb" -ge $((COW_GB * 1024 * 1024)) ] || die "less than $COW_GB GiB free on $SCRATCH"
 
 RUN=$(mktemp -d "$SCRATCH/ovl-XXXXXX")
@@ -348,25 +352,56 @@ NAME=${RUN##*/}
 COW=$RUN/cow.img
 truncate -s "${COW_GB}G" "$COW"
 used_kb=$(du -k "$COW" | awk '{ print $1 }')
-[ "$used_kb" -lt 1024 ] || die "$SCRATCH does not make sparse files"
+[ -n "$used_kb" ] && [ "$used_kb" -lt 1024 ] || die "$SCRATCH does not make sparse files"
 
 SIZE=$(blockdev --getsz "$ORIGIN")
 LOOP=$(losetup -f --show "$COW")
 back=$(cat "/sys/block/${LOOP##*/}/loop/backing_file")
 [ "$back" = "$COW" ] || die "$LOOP is backed by $back"
-loop_no=$(devno "$LOOP")
+loop_no=$(devno "$LOOP") || die "cannot read the device number of $LOOP"
 dmsetup create "$NAME" --table "0 $SIZE snapshot $ORIGIN $LOOP P 8"
-MAPPED=1
-table=$(dmsetup table "$NAME")
-[ "$table" = "0 $SIZE snapshot $origin_no $loop_no P 8" ] || die "unexpected table: $table"
-echo "RUN=$RUN TARGET=/dev/mapper/$NAME LOOP=$LOOP"
+echo "$NAME $ORIGIN $origin_no $LOOP $loop_no $SIZE" > "$RUN/state"
+echo "$RUN"
 ```
 
 ```sh
-sh overlay-up.sh /dev/mapper/cachedev_0 /volumeUSB1/usbshare 300
+sh ./overlay-up.sh /dev/mapper/cachedev_0 /volumeUSB1/usbshare 300
 ```
 
-It prints `RUN`, `TARGET` and `LOOP`. Set them in your shell; the rest of this document uses them.
+It prints the run directory. The next script checks that the mapping, the origin, the loop device and
+the COW file still belong together. Use its output as the overlay device, and never type that name by
+hand:
+
+```sh
+#!/bin/sh
+# overlay-check.sh RUN_DIR      prints the overlay device, or stops
+set -eu
+RUN=$1
+die() { echo "STOP: $*" >&2; exit 1; }
+devno() {
+  set -- $(stat -Lc '%t %T' "$1")
+  [ $# -eq 2 ] || return 1
+  echo "$((0x$1)):$((0x$2))"
+}
+NAME= ORIGIN= origin_no= LOOP= loop_no= SIZE=
+[ -f "$RUN/state" ] || die "no state file in $RUN"
+read -r NAME ORIGIN origin_no LOOP loop_no SIZE < "$RUN/state"
+[ -n "$SIZE" ] && [ "$NAME" = "${RUN##*/}" ] || die "$RUN/state does not belong to this run"
+now=$(devno "$ORIGIN")
+[ "$now" = "$origin_no" ] || die "$ORIGIN is now $now, was $origin_no"
+now=$(devno "$LOOP")
+[ "$now" = "$loop_no" ] || die "$LOOP is now $now, was $loop_no"
+back=$(cat "/sys/block/${LOOP##*/}/loop/backing_file")
+[ "$back" = "$RUN/cow.img" ] || die "$LOOP is backed by $back"
+table=$(dmsetup table "$NAME")
+[ "$table" = "0 $SIZE snapshot $origin_no $loop_no P 8" ] || die "unexpected table: $table"
+echo "/dev/mapper/$NAME"
+```
+
+```sh
+RUN=/volumeUSB1/usbshare/ovl-XXXXXX                 # what overlay-up.sh printed
+OVL=$(sh ./overlay-check.sh "$RUN") && echo "$OVL"   # no output: stop
+```
 
 **Every experiment gets its own run.** The snapshot is persistent (`P`): attaching a used COW file
 restores every write in it, including the repair that failed. Never reuse one.
@@ -375,17 +410,35 @@ The script asks for the full COW size to be free, but sparse means that space is
 something else fills the scratch disk, the overlay fails while `dmsetup status` still shows room, so
 watch both.
 
-Tear down only your own run, in this order, stopping at the first failure:
+Unmount the overlay, then tear it down with this script. It refuses if anything does not match the run,
+stops at the first failure, and deletes the COW file only once the mapping and the loop are gone:
 
 ```sh
-umount /mnt/vol1                        # only if the overlay is mounted there
-dmsetup remove "${TARGET##*/}"
+#!/bin/sh
+# overlay-down.sh RUN_DIR       unmount the overlay first
+set -eu
+RUN=$1
+die() { echo "STOP: $*" >&2; exit 1; }
+target=$(sh ./overlay-check.sh "$RUN")
+read -r NAME ORIGIN origin_no LOOP rest < "$RUN/state"
+want=$(stat -Lc '%t %T' "$target")
+while read -r src mnt type rest; do
+  [ "$type" = btrfs ] || continue
+  no=$(stat -Lc '%t %T' "$src")
+  [ "$no" != "$want" ] || die "still mounted on $mnt"
+done < /proc/mounts
+dmsetup remove "$NAME"
+[ ! -e "$target" ] || die "$target is still there"
 losetup -d "$LOOP"
-rm "$RUN/cow.img"                       # keep the logs and fingerprints
+[ ! -e "/sys/block/${LOOP##*/}/loop/backing_file" ] || die "$LOOP is still attached"
+rm "$RUN/cow.img"
+echo "removed $NAME; logs and fingerprints are still in $RUN"
 ```
 
-Keep the origin unmounted, and make sure no DSM service can mount it again while you work. Every
-command from here on names `$TARGET`, never the origin: that, not the snapshot, is what keeps the
+Keep the origin unmounted. There is no tested way here to stop DSM from mounting it again, so do not
+reboot or start packages while an overlay exists, and repeat `grep btrfs /proc/mounts` before every
+step. Every
+command that writes names `$OVL`, never the origin: that, not the snapshot, is what keeps the
 origin unchanged. Pair it with a sampled fingerprint of the origin, taken right after the overlay
 exists and again at the end. A failed read, short read or missing checksum stops the script, so a
 failed check cannot pass for a baseline:
@@ -424,12 +477,14 @@ echo "$n samples in $OUT"
 ```
 
 ```sh
-sh fingerprint.sh /dev/mapper/cachedev_0 "$RUN" before     # before the first mount of $TARGET
-sh fingerprint.sh /dev/mapper/cachedev_0 "$RUN" after      # when the experiment is over
-cmp "$RUN/fingerprint.before" "$RUN/fingerprint.after"     # differs: something wrote to the origin
+sh ./fingerprint.sh /dev/mapper/cachedev_0 "$RUN" before   # before the first mount of the overlay
+sh ./fingerprint.sh /dev/mapper/cachedev_0 "$RUN" after    # when the experiment is over
+cmp "$RUN/fingerprint.before" "$RUN/fingerprint.after"
 ```
 
-Matching samples cannot prove that nothing was written elsewhere on the device.
+If they differ or `cmp` fails, stop. Either something wrote to the origin, or the device is returning
+different data, or it is not the same device. Find out which before you continue. Matching samples only
+cover the sampled windows.
 
 Use byte offsets with `skip_bytes`, not plain `skip=N`: with a 1 MiB block size `skip=10485760` means
 10 TiB, and on any smaller device `dd` reads nothing and still exits 0. Do not pipe `dd` straight
@@ -441,7 +496,7 @@ Constraints:
   `/volume1` are mutually exclusive
 - The overlay carries the same fsid as the array, so never mount both at once - btrfs identifies
   filesystems by UUID
-- COW usage shows in `dmsetup status "${TARGET##*/}"` as `used/total`. Growth means a tool is
+- COW usage shows in `dmsetup status "${RUN##*/}"` as `used/total`. Growth means a tool is
   writing. No growth proves nothing, because rewriting a chunk that was already copied does not add to it
 - Size the COW file for the worst case, not the expected case. A repair that rewrites metadata
   can consume far more than intuition suggests, and a full COW device fails the overlay
@@ -457,8 +512,9 @@ kernels Synology published for 7.1.1-42962 avoton (3.10), 7.2-72806 geminilake (
 epyc7002 (5.10), and the source DS415+ accepted it. Newer kernels also spell it `norecovery` or
 `rescue=nologreplay`.
 
-- An unknown option fails the mount before anything is touched, and `dmesg` says
-  `unrecognized mount option`. Try the next spelling. Do not drop it on the only copy
+- On this kernel an unknown option aborts the mount before log replay, though the device has already been
+  read by then. `dmesg` says `unrecognized mount option` and which one. If it is this one, try the next
+  spelling. Do not drop it on the only copy
 - Files fsynced shortly before the crash can be missing from such a mount, because they exist only
   in the log that was skipped
 - `recovery` means *use a backup root* (later `usebackuproot`). It does not skip log replay
@@ -467,32 +523,38 @@ epyc7002 (5.10), and the source DS415+ accepted it. Newer kernels also spell it 
 `nologreplay` together with `no_quota_tree` is **untested**: the source NAS accepted each of them, in
 separate attempts.
 
-`$TARGET` is the overlay from section 9. It is only ever the origin under the named exception in hard
-refusal 3. Before each attempt, make sure that the filesystem is mounted nowhere: if it already is,
+`$DEV` below is for read-only attempts. Set it to `$OVL` from section 9, or to the origin only under the
+named exception in hard refusal 3. Before each attempt, make sure that the filesystem is mounted nowhere: if it already is,
 btrfs can reuse that mount and ignore the new options. Mount somewhere neutral so DSM does not act on
 the result:
 
 ```sh
 grep btrfs /proc/mounts         # neither the origin nor an overlay may be listed
 mkdir -p /mnt/vol1              # not /volume1
+DEV=$OVL
 ```
 
 Run **one attempt at a time**, not the whole block. Stop at the first one that mounts, then check
-`grep /mnt/vol1 /proc/mounts`: the source must be `$TARGET` and the options must include `ro`. Then
-evacuate. After a failure read `dmesg` and confirm that nothing is mounted before the next.
+`awk '$2 == "/mnt/vol1"' /proc/mounts`: exactly one line, with `$DEV` as the source, type `btrfs` and
+`ro` in the options. Then evacuate. After a failure read `dmesg` and confirm that nothing is mounted before the next.
 
 ```sh
-mount -t btrfs -o ro,nologreplay                                    $TARGET /mnt/vol1   # rung 1
-mount -t btrfs -o ro,nologreplay,no_quota_tree                      $TARGET /mnt/vol1   # rung 2
-mount -t btrfs -o ro,nologreplay,no_quota_tree,no_block_group_hint  $TARGET /mnt/vol1   # rung 3, untested
+mount -t btrfs -o ro,nologreplay                                    "$DEV" /mnt/vol1   # rung 1
+mount -t btrfs -o ro,nologreplay,no_quota_tree                      "$DEV" /mnt/vol1   # rung 2
+mount -t btrfs -o ro,nologreplay,no_quota_tree,no_block_group_hint  "$DEV" /mnt/vol1   # rung 3, untested
 ```
 
 If `dmesg` already shows `failed to load usrquota subtree`, start at rung 2; rung 1 runs into the same walk.
 
-Rung 4 is a write experiment, not a rescue mount. **Overlay only, no exemption, untested:**
+The read-only ladder ends here. If you were on the bare origin, stop and build an overlay (section 9)
+before anything else.
+
+Rung 4 is a write experiment, not a rescue mount. **Overlay only, no exemption, untested.** The check
+runs again in the same command, so it cannot mount anything but the overlay:
 
 ```sh
-mount -t btrfs -o rw,no_quota_tree,clear_block_group_cache_tree  $TARGET /mnt/vol1   # rung 4, $TARGET must be the overlay
+OVL=$(sh ./overlay-check.sh "$RUN") \
+  && mount -t btrfs -o rw,no_quota_tree,clear_block_group_cache_tree "$OVL" /mnt/vol1   # rung 4
 ```
 
 It frees tree 203 in a transaction, so it can fail through the damage the same way `clear_cache`
@@ -546,7 +608,7 @@ in any recovery build:
    the item is keyed `(start, METADATA_ITEM_KEY, info_level)`, not `(start, EXTENT_ITEM_KEY, nr)`.
 
 `btrfs check --repair` can pause for confirmation. Before starting it, verify that the
-target is the unmounted dm-snapshot overlay (`$TARGET`), that the origin is unmounted, and
+target is the unmounted dm-snapshot overlay (`$OVL`, from `overlay-check.sh`), that the origin is unmounted, and
 that the mapping matches, as described in Section 9. Keep the prompt interactive and confirm only after
 checking the target and requested operation.
 
@@ -584,7 +646,7 @@ print(sys.argv[1], hex(flags), "NOLOAD_USRQUOTA", bool(flags & (1 << 33)))
 There is no copyable example for the write on purpose, because inode 256 is true for every subvolume
 root and the wrong one takes the flag just as well. Before writing one, establish all of these:
 
-1. The directory is on `$TARGET` (check `/proc/mounts`), not on the origin
+1. The directory is on `$OVL` (check `/proc/mounts`), not on the origin
 2. Its subvolume ID, from `btrfs subvolume show <dir>`, is the parent you mean
 3. `btrfs subvolume list -p` shows the damaged subvolume directly under that ID
 
@@ -634,6 +696,7 @@ OUT=$(mktemp "$2/survey.XXXXXX")
 rc=0
 find "$1" -size +0 > /dev/null 2> "$OUT" || rc=$?
 echo "finished rc=$rc $(date)" >> "$OUT"
+exit "$rc"
 ```
 
 Distinguish two classes of damage:

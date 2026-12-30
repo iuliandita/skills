@@ -72,7 +72,7 @@ btrfs went read-only after metadata trouble. Establish the layer before touching
 ```sh
 cat /proc/mdstat                       # array active and complete?
 sudo lvs                               # LV present?
-mount | grep volume                    # mounted, and rw or ro?
+grep btrfs /proc/mounts                # mounted, where, rw or ro? may be a rescue mount, not /volumeN
 sudo dmesg | grep -iE 'btrfs|md/raid|I/O error' | tail -40
 ```
 

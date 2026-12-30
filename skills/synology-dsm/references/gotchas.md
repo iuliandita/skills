@@ -23,7 +23,8 @@ real recovery; the rest are DSM behaviors that reliably mislead.
   damaged structure is exactly what a damaged filesystem prevents. Clearing the tree
   frees its own blocks, which can require the damaged metadata. In the source recovery the transaction
   aborted *during mount*, after which that overlay failed `open_ctree` entirely.
-- **Any repair at all without a dm-snapshot overlay in place.**
+- **Any repair that did not run on a dm-snapshot overlay first.** Hard refusal 3 in `SKILL.md` has the
+  full rule and what is allowed on the origin.
 - **`mdadm --assemble --force` or `--create` as an opening move.** Event counts diverge on a
   broken array; force-assembly picks a generation silently, and `--create` overwrites superblocks.
 

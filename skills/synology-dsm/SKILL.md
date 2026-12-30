@@ -161,9 +161,15 @@ every later decision depends on it.
 cat /proc/mdstat                           # all md arrays, degraded state, resync progress
 sudo vgs; sudo lvs                         # LVM layer
 sudo btrfs filesystem show                 # filesystems and devices
+grep btrfs /proc/mounts                    # every btrfs mount, with device and options
+```
+
+Volumes are normally at `/volumeN`, but a rescue mount can be anywhere, so read the whole list. Only
+once a mount point is in it, ask for its usage. On a missing mount `df` reports the system disk:
+
+```sh
 sudo btrfs filesystem usage /volume1       # data vs metadata allocation
 df -h /volume1
-mount | grep volume                        # actual mount options in force
 ```
 
 The stack is `/dev/sdX3 -> mdN (RAID) -> vgN/volume_N -> cachedev_N (flashcache shim) -> btrfs`.
@@ -196,7 +202,7 @@ has no reliable rollback, say so before running it.
 DSM's banners lag reality and its health status is derived. Verify the thing itself:
 
 ```sh
-mount | grep /volume1                          # actually mounted, and rw or ro?
+awk '$2 == "/volume1"' /proc/mounts            # actually mounted, and rw or ro? no output: not mounted
 sudo btrfs filesystem usage /volume1           # metadata headroom
 sudo dmesg | tail -100                         # kernel truth about the mount
 synopkg status <Pkg>                           # package state as JSON
