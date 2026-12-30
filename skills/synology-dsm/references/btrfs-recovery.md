@@ -547,7 +547,7 @@ the result:
 ```sh
 grep btrfs /proc/mounts         # neither the origin nor an overlay may be listed
 mkdir -p /mnt/vol1              # not /volume1
-[ -b "$DEV" ] || echo "STOP: DEV is not set"
+[ -b "${DEV:-}" ] || { echo "STOP: DEV is empty or not a block device" >&2; false; }
 ```
 
 Run **one attempt at a time**, not the whole block. Stop at the first one that mounts, then check
