@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Bug Fixes
+
+* **synology-dsm:** the btrfs recovery steps use `nologreplay`, so a read-only mount no longer writes to the only copy. The overlay steps need a new file for every attempt, the flag example no longer points at the live volume, and wrong safety claims are gone ([#562](https://github.com/iuliandita/skills/issues/562)).
+
 ## [4.2.2] - 2026-12-30
 
 ### Bug Fixes
