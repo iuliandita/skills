@@ -306,7 +306,8 @@ ORIGIN=$1 SCRATCH=$2 COW_GB=$3
 RUN= LOOP= NAME=
 die() { echo "STOP: $*" >&2; exit 1; }
 devno() {
-  set -- $(stat -Lc '%t %T' "$1")
+  numbers=$(stat -Lc '%t %T' "$1") || return 1
+  set -- $numbers
   [ $# -eq 2 ] || return 1
   echo "$((0x$1)):$((0x$2))"
 }
@@ -336,13 +337,14 @@ set -- $(awk -v m="$SCRATCH" '$2 == m { print $1, $3 }' /proc/mounts)
 [ $# -eq 2 ] || die "$SCRATCH is not exactly one mount point"
 case "$2" in ext4|btrfs) ;; *) die "$SCRATCH is $2, need ext4 or btrfs" ;; esac
 [ -b "$1" ] || die "$SCRATCH is not on a local block device"
-scratch_fs=$(stat -c %d "$SCRATCH")
-root_fs=$(stat -c %d /)
+scratch_fs=$(stat -c %d "$SCRATCH") || die "cannot identify the filesystem of $SCRATCH"
+root_fs=$(stat -c %d /) || die "cannot identify the system filesystem"
 [ -n "$scratch_fs" ] && [ -n "$root_fs" ] || die "cannot identify the scratch or system filesystem"
 [ "$scratch_fs" != "$root_fs" ] || die "$SCRATCH is the system filesystem"
 no=$(devno "$1") || die "cannot read the device number of $1"
 [ "$no" != "$origin_no" ] || die "$SCRATCH is on the origin"
-free_kb=$(df -Pk "$SCRATCH" | awk 'NR == 2 { print $4 }')
+df_out=$(df -Pk "$SCRATCH") || die "df failed on $SCRATCH"
+free_kb=$(echo "$df_out" | awk 'NR == 2 { print $4 }')
 [ -n "$free_kb" ] || die "cannot read free space on $SCRATCH"
 [ "$free_kb" -ge $((COW_GB * 1024 * 1024)) ] || die "less than $COW_GB GiB free on $SCRATCH"
 
@@ -351,15 +353,17 @@ NAME=${RUN##*/}
 [ ! -e "/dev/mapper/$NAME" ] || die "$NAME already exists"
 COW=$RUN/cow.img
 truncate -s "${COW_GB}G" "$COW"
-used_kb=$(du -k "$COW" | awk '{ print $1 }')
+du_out=$(du -k "$COW") || die "du failed on $COW"
+used_kb=$(echo "$du_out" | awk '{ print $1 }')
 [ -n "$used_kb" ] && [ "$used_kb" -lt 1024 ] || die "$SCRATCH does not make sparse files"
 
-SIZE=$(blockdev --getsz "$ORIGIN")
-LOOP=$(losetup -f --show "$COW")
+SIZE=$(blockdev --getsz "$ORIGIN") || die "cannot read the size of $ORIGIN"
+LOOP=$(losetup -f --show "$COW") || die "losetup failed"
 back=$(cat "/sys/block/${LOOP##*/}/loop/backing_file")
 [ "$back" = "$COW" ] || die "$LOOP is backed by $back"
 loop_no=$(devno "$LOOP") || die "cannot read the device number of $LOOP"
-dmsetup create "$NAME" --table "0 $SIZE snapshot $ORIGIN $LOOP P 8"
+dmsetup create "$NAME" --table "0 $SIZE snapshot $ORIGIN $LOOP P 8" \
+  || die "dmsetup create failed"
 echo "$NAME $ORIGIN $origin_no $LOOP $loop_no $SIZE" > "$RUN/state"
 echo "$RUN"
 ```
@@ -379,7 +383,8 @@ set -eu
 RUN=$1
 die() { echo "STOP: $*" >&2; exit 1; }
 devno() {
-  set -- $(stat -Lc '%t %T' "$1")
+  numbers=$(stat -Lc '%t %T' "$1") || return 1
+  set -- $numbers
   [ $# -eq 2 ] || return 1
   echo "$((0x$1)):$((0x$2))"
 }
@@ -387,15 +392,20 @@ NAME= ORIGIN= origin_no= LOOP= loop_no= SIZE=
 [ -f "$RUN/state" ] || die "no state file in $RUN"
 read -r NAME ORIGIN origin_no LOOP loop_no SIZE < "$RUN/state"
 [ -n "$SIZE" ] && [ "$NAME" = "${RUN##*/}" ] || die "$RUN/state does not belong to this run"
-now=$(devno "$ORIGIN")
+now=$(devno "$ORIGIN") || die "cannot read the device number of $ORIGIN"
 [ "$now" = "$origin_no" ] || die "$ORIGIN is now $now, was $origin_no"
-now=$(devno "$LOOP")
+now=$(devno "$LOOP") || die "cannot read the device number of $LOOP"
 [ "$now" = "$loop_no" ] || die "$LOOP is now $now, was $loop_no"
 back=$(cat "/sys/block/${LOOP##*/}/loop/backing_file")
 [ "$back" = "$RUN/cow.img" ] || die "$LOOP is backed by $back"
-table=$(dmsetup table "$NAME")
+table=$(dmsetup table "$NAME") || die "no mapping called $NAME"
 [ "$table" = "0 $SIZE snapshot $origin_no $loop_no P 8" ] || die "unexpected table: $table"
-echo "/dev/mapper/$NAME"
+target=/dev/mapper/$NAME                   # the node must really lead to that mapping
+[ -b "$target" ] || die "$target is not a block device"
+target_no=$(devno "$target") || die "cannot read the device number of $target"
+actual=$(cat "/sys/dev/block/$target_no/dm/name") || die "$target is not a device-mapper device"
+[ "$actual" = "$NAME" ] || die "$target leads to $actual"
+echo "$target"
 ```
 
 ```sh
@@ -424,16 +434,21 @@ read -r NAME ORIGIN origin_no LOOP rest < "$RUN/state"
 want=$(stat -Lc '%t %T' "$target")
 while read -r src mnt type rest; do
   [ "$type" = btrfs ] || continue
-  no=$(stat -Lc '%t %T' "$src")
+  no=$(stat -Lc '%t %T' "$src") || die "cannot identify $src, mounted on $mnt"
   [ "$no" != "$want" ] || die "still mounted on $mnt"
 done < /proc/mounts
-dmsetup remove "$NAME"
+dmsetup remove "$NAME" || die "could not remove $NAME"
 [ ! -e "$target" ] || die "$target is still there"
-losetup -d "$LOOP"
+losetup -d "$LOOP" || die "could not detach $LOOP"
 [ ! -e "/sys/block/${LOOP##*/}/loop/backing_file" ] || die "$LOOP is still attached"
 rm "$RUN/cow.img"
 echo "removed $NAME; logs and fingerprints are still in $RUN"
 ```
+
+If it stops after the mapping is gone, it cannot run again, because the check needs the mapping. Finish
+by hand: read the loop name from `$RUN/state`, confirm that `/sys/block/<loop>/loop/backing_file` names
+this run's `cow.img`, detach it with `losetup -d`, and check that `backing_file` is gone before you delete
+`cow.img`. If `backing_file` is already gone, only `cow.img` is left.
 
 Keep the origin unmounted. There is no tested way here to stop DSM from mounting it again, so do not
 reboot or start packages while an overlay exists, and repeat `grep btrfs /proc/mounts` before every
@@ -482,9 +497,9 @@ sh ./fingerprint.sh /dev/mapper/cachedev_0 "$RUN" after    # when the experiment
 cmp "$RUN/fingerprint.before" "$RUN/fingerprint.after"
 ```
 
-If they differ or `cmp` fails, stop. Either something wrote to the origin, or the device is returning
-different data, or it is not the same device. Find out which before you continue. Matching samples only
-cover the sampled windows.
+Stop if they differ or if `cmp` fails. An error from `cmp` means you have no result. A difference means
+that something wrote to the origin, that the reads are not consistent, or that it is not the same device:
+find out which before you continue. Matching samples only cover the sampled windows.
 
 Use byte offsets with `skip_bytes`, not plain `skip=N`: with a 1 MiB block size `skip=10485760` means
 10 TiB, and on any smaller device `dd` reads nothing and still exits 0. Do not pipe `dd` straight
@@ -523,15 +538,16 @@ epyc7002 (5.10), and the source DS415+ accepted it. Newer kernels also spell it 
 `nologreplay` together with `no_quota_tree` is **untested**: the source NAS accepted each of them, in
 separate attempts.
 
-`$DEV` below is for read-only attempts. Set it to `$OVL` from section 9, or to the origin only under the
-named exception in hard refusal 3. Before each attempt, make sure that the filesystem is mounted nowhere: if it already is,
+`$DEV` below is for read-only attempts. Set it once: to the device `overlay-check.sh` printed, or to the
+verified origin under the named exception in hard refusal 3. Stop if it is empty or not a block device.
+Before each attempt, make sure that the filesystem is mounted nowhere: if it already is,
 btrfs can reuse that mount and ignore the new options. Mount somewhere neutral so DSM does not act on
 the result:
 
 ```sh
 grep btrfs /proc/mounts         # neither the origin nor an overlay may be listed
 mkdir -p /mnt/vol1              # not /volume1
-DEV=$OVL
+[ -b "$DEV" ] || echo "STOP: DEV is not set"
 ```
 
 Run **one attempt at a time**, not the whole block. Stop at the first one that mounts, then check
@@ -549,8 +565,9 @@ If `dmesg` already shows `failed to load usrquota subtree`, start at rung 2; run
 The read-only ladder ends here. If you were on the bare origin, stop and build an overlay (section 9)
 before anything else.
 
-Rung 4 is a write experiment, not a rescue mount. **Overlay only, no exemption, untested.** The check
-runs again in the same command, so it cannot mount anything but the overlay:
+Rung 4 is a write experiment, not a rescue mount. **Overlay only, no exemption, untested.** The
+command checks the snapshot table and the device node right before the writable mount, and does not mount
+if either check fails:
 
 ```sh
 OVL=$(sh ./overlay-check.sh "$RUN") \
