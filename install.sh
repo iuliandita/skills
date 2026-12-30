@@ -3149,7 +3149,8 @@ run_update() {
   update_expect_config "$repo" "branch.$branch.remote" "$SAVED_SOURCE_REMOTE" "the upstream remote"
   # Never print either URL: it can carry a token.
   url_key=""
-  ! named_remote "$repo" "$SAVED_SOURCE_REMOTE" || url_key=" (git config remote.$SAVED_SOURCE_REMOTE.url)"
+  ! named_remote "$repo" "$SAVED_SOURCE_REMOTE" \
+    || printf -v url_key ' (env -u GIT_CONFIG git -C %q config remote.%s.url)' "$repo" "$SAVED_SOURCE_REMOTE"
   [[ "$(ugit -C "$repo" config --get "remote.$SAVED_SOURCE_REMOTE.url" || true)" == "$SAVED_SOURCE_REMOTE_URL" ]] \
     || update_fail 4 "the remote URL$url_key differs from source_remote_url in the saved config; checkout unchanged"
   update_expect_config "$repo" "branch.$branch.merge" "$SAVED_SOURCE_UPSTREAM" "the upstream branch"

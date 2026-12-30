@@ -2,7 +2,8 @@
 
 The collection now has 40 active skills. The v2 old names shipped as small deprecation
 notices from v2.0.0, and the v4 old names from v4.0.0; both sets were retired after their
-transition windows. Updating the collection does
+transition windows. One exception: `anti-slop` ships as a pointer, because its old page still gets
+visitors. It is marked internal, so only asking for it by name installs it. Updating the collection does
 not remove stale local copies of old names; migrate them with the steps below. Old tags still
 contain the notices.
 
@@ -77,8 +78,8 @@ install-count transfer, or reindexing dates. Select active skills explicitly.
 
 ## Users of the bundled installer
 
-No notices ship now: every old name in the table above was retired, so naming one fails with
-`Unknown skill`. During a future transition, default installs select active skills and an
+Only `anti-slop` ships a notice now. Every other old name in the table above was retired, so naming one
+fails with `Unknown skill`. During a future transition, default installs select active skills and an
 explicitly named deprecated skill installs its notice. Normal updates do not remove old
 names. See `./install.sh --help` for migration options, then preview migration against the
 same destinations and copy/link mode used for the original installation:
@@ -146,7 +147,7 @@ for both project-local and global installs.
 3. Before the following release, run `./scripts/check-migrations.sh --retire-check`.
    It fails until the recorded timestamp is at least seven days old. Confirm the tag is
    published and contains all notices; the local checker cannot authenticate a release.
-4. Remove only the old public notice files through a PR. Preserve ignored private overlays,
+4. Remove only the old public notice files through a PR, except the permanent `anti-slop` pointer. Preserve ignored private overlays,
    the manifest, this guide, and migration tooling. Update tests and the catalog count.
 5. Run all collection and installer checks. Release notes must state that updating upstream
    does not remove stale local copies and link back to this guide.

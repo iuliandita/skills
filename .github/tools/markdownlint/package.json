@@ -4,5 +4,8 @@
   "description": "Pinned markdownlint-cli2 for the CI markdown job",
   "devDependencies": {
     "markdownlint-cli2": "0.25.0"
+  },
+  "overrides": {
+    "katex": "0.18.2"
   }
 }
