@@ -5,6 +5,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [4.2.3] - 2026-12-30
+
+### Bug Fixes
+
+* **synology-dsm:** the btrfs recovery steps use `nologreplay`, so a read-only mount no longer writes to the only copy. The overlay and fingerprint steps are now scripts that check the scratch disk, the origin's mounts and the mapping, and stop on any failure. The flag example only reads, and wrong safety claims are gone ([#562](https://github.com/iuliandita/skills/issues/562), [#565](https://github.com/iuliandita/skills/issues/565), [#566](https://github.com/iuliandita/skills/pull/566)).
+
 ## [4.2.2] - 2026-12-30
 
 ### Bug Fixes
@@ -804,7 +810,8 @@ installer, the gate scripts and the workflows.
 
 - Bootstrap baseline before release-please automation.
 
-[Unreleased]: https://github.com/iuliandita/skills/compare/v4.2.2...HEAD
+[Unreleased]: https://github.com/iuliandita/skills/compare/v4.2.3...HEAD
+[4.2.3]: https://github.com/iuliandita/skills/compare/v4.2.2...v4.2.3
 [4.2.2]: https://github.com/iuliandita/skills/compare/v4.2.1...v4.2.2
 [4.2.1]: https://github.com/iuliandita/skills/compare/v4.2.0...v4.2.1
 [4.2.0]: https://github.com/iuliandita/skills/compare/v4.1.1...v4.2.0

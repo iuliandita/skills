@@ -88,21 +88,27 @@ in this order, rather than being skipped:
 
 ## Hard refusals
 
-These are rules, not suggestions. Each one has destroyed a real volume.
+These are rules, not suggestions. Rules 1 and 2 were observed in one real recovery, on a dm-snapshot
+overlay: each left the overlay unmountable. Rule 3 is why that cost nothing. Rules 4 to 6 are risks,
+not observed losses.
 
-1. **Never run `btrfs check --repair --init-extent-tree` on a Synology volume.** Observed
-   behavior: full scan completes, then it writes a zero-entry node into the chunk tree, hits
-   `BUG_ON` in `btrfs_try_chunk_alloc`, and leaves the filesystem permanently unmountable
-   (`open_ctree failed`). There is no recovery from this short of restore or a data recovery lab.
+1. **Never run `btrfs check --repair --init-extent-tree` on a Synology volume.** Observed twice on an
+   overlay, with btrfs-progs 6.15 carrying a Synology root-flag patch and three local crash fixes:
+   the scan completed, the tool reported a zero-entry chunk-tree node and aborted (`BUG_ON` in
+   `btrfs_try_chunk_alloc`), and the overlay no longer mounted (`open_ctree failed`). Whether the
+   option or the patches caused it is unknown. Salvage from that state (`btrfs restore`,
+   `btrfs rescue chunk-recover`) was not attempted, so plan as if there is none.
 2. **Never `mount -o clear_cache` on a damaged volume.** Unconditional, because proving the free
    space tree is *not* the damaged structure is exactly what a damaged filesystem prevents.
-   Clearing the tree requires freeing its own blocks, which requires the damaged block. The
-   transaction aborts during mount and the filesystem then fails `open_ctree` entirely - strictly
-   worse than before.
+   Clearing the tree frees its own blocks, which can require the very metadata that is damaged. In the
+   source recovery the transaction aborted during mount, and that overlay then failed `open_ctree`
+   entirely - worse than before.
 3. **No repair of any kind without a dm-snapshot overlay in place.** One named exception: when
-   there is no usable backup, a single read-only mount attempt on the bare origin is permitted
-   to reach evacuation, accepting that the mount replays the log tree and is therefore a write.
-   Everything after that attempt goes through the overlay. See `references/btrfs-recovery.md`.
+   there is no usable backup, read-only mount attempts with `nologreplay` are permitted on the bare
+   origin to reach evacuation. Without `nologreplay` even a read-only mount can replay the log
+   tree, which is a write. Everything else goes through the overlay first. A change that worked there may
+   be repeated on the origin only after the data is evacuated and the copies are checked, and only with
+   the user's explicit approval for that one write. See `references/btrfs-recovery.md`.
 4. **Never click "Repair" in DSM on a crashed volume before identifying which layer failed.**
    The banner does not distinguish mdadm degradation from btrfs read-only. Repair at the wrong
    layer writes to every disk in the pool.
@@ -155,15 +161,21 @@ every later decision depends on it.
 cat /proc/mdstat                           # all md arrays, degraded state, resync progress
 sudo vgs; sudo lvs                         # LVM layer
 sudo btrfs filesystem show                 # filesystems and devices
+grep btrfs /proc/mounts                    # every btrfs mount, with device and options
+```
+
+Volumes are normally at `/volumeN`, but a rescue mount can be anywhere, so read the whole list. Only
+once a mount point is in it, ask for its usage. On a missing mount `df` reports the system disk:
+
+```sh
 sudo btrfs filesystem usage /volume1       # data vs metadata allocation
 df -h /volume1
-mount | grep volume                        # actual mount options in force
 ```
 
 The stack is `/dev/sdX3 -> mdN (RAID) -> vgN/volume_N -> cachedev_N (flashcache shim) -> btrfs`.
 `md0` (system, ~8 GB) and `md1` (swap, ~2 GB) are RAID1 across **all** disks and are commonly
-found degraded and ignored for months. Check them; repair is a plain `mdadm --add` and an 8 GB
-RAID1 resync finishes in under a minute.
+found degraded and ignored for months. Check them separately. Before re-adding a member, establish
+which members are current (`mdadm --examine`), then watch the resync in `/proc/mdstat`.
 
 Read `references/storage-and-backup.md` for SHR, disk replacement, compatibility database,
 snapshots, and backup verification.
@@ -181,28 +193,30 @@ snapshots, and backup verification.
 ### Step 4: Change with a stated blast radius
 
 Before any write: state what is affected, whether it is reversible, and what the rollback is.
-For storage operations, the rollback is the overlay or a verified backup - nothing else counts.
+Discarding an overlay reverses only what was written through that overlay. Direct changes to the
+origin, RAID, LVM or other devices need their own recovery plan and a verified backup. If an operation
+has no reliable rollback, say so before running it.
 
 ### Step 5: Verify against the runtime, not the UI
 
 DSM's banners lag reality and its health status is derived. Verify the thing itself:
 
 ```sh
-mount | grep /volume1                          # actually mounted, and rw or ro?
+awk '$2 == "/volume1"' /proc/mounts            # actually mounted, and rw or ro? no output: not mounted
 sudo btrfs filesystem usage /volume1           # metadata headroom
 sudo dmesg | tail -100                         # kernel truth about the mount
 synopkg status <Pkg>                           # package state as JSON
-# damage survey: hours on a large share, so detach it and keep stderr
-sudo sh -c 'setsid nohup find /volume1/SHARE -size +0 > /dev/null 2> /root/survey.log < /dev/null &'
 ```
 
-Replace `SHARE` with the confirmed share path, quoting it inside the elevated shell if needed.
-The elevated shell opens the log and detaches the survey; inspect that log for errors.
-`find <dir>` alone performs readdir only and reads no inodes, so it reports a badly damaged
-filesystem as clean. **`-type f` does not fix that**: `find` answers `-type` from the `d_type`
-that `readdir` already returned and skips the `stat` entirely. Use a predicate that needs inode
-data - `-size +0`, `-printf '%s\n'`, `-newer <ref>` - and let stderr through instead of
-discarding it, since the EIO lines are the finding. If verification fails, return to Step 2.
+Run a damage survey only on a read-only mount or on the overlay, and only after urgent data is
+copied. On a read-write mount the walk updates atime, which is a write, and can abort a damaged
+volume; everything read after an abort is unreliable. Commands and how to tell that a detached
+survey finished are in `references/btrfs-recovery.md` section 14.
+
+Bare `find <dir>` may list files without reading their inodes, so it can report a badly damaged
+filesystem as clean. `-type f` is not a reliable fix, because `find` may answer it from `readdir`. Use a
+predicate that needs inode data - `-size +0`, `-printf '%s\n'`, `-newer <ref>` - and keep stderr,
+since the EIO lines are the finding. If verification fails, return to Step 2.
 
 ---
 
@@ -217,18 +231,20 @@ When a volume will not mount, do these in order. Details in `references/btrfs-re
 read `references/gotchas.md` before the first write of any kind.
 
 **The branch that decides the order:** with a verified backup, build the overlay first and run
-every mount attempt against it. Without one, take the named exception in hard refusal 3 - one
-read-only mount attempt on the bare origin, accepting the log-replay write, because evacuation
-beats purity. After that attempt, everything goes through the overlay.
+every mount attempt against it. Without one, take the named exception in hard refusal 3 -
+read-only attempts with `nologreplay` on the bare origin, because evacuation beats purity. If the
+disks themselves are dropping out or logging I/O errors, stop: fix power and cabling first, and with
+irreplaceable data get recovery or imaging advice before any more reads.
 
 1. **Stop writing.** Do not repair, do not reboot repeatedly, do not let DSM auto-repair. Do not
    update DSM on a unit with a broken volume.
 2. **Identify version and platform** (Step 1 above), and confirm the failure is above the RAID
    layer (`references/storage-and-backup.md` section 4).
-3. **Try the cheap read-only mount options**, cheapest first, reading `dmesg` after each failure.
-   `-o ro,no_quota_tree` alone recovers a common class of Synology mount failure. Note that a
-   read-only mount still replays the log tree, which is a write - the reference explains when
-   that forces the overlay first.
+3. **Try the cheap read-only mount options**, one at a time, reading `dmesg` after each failure and
+   stopping at the first success. If `dmesg` shows `failed to load usrquota subtree`, go straight to
+   `-o ro,nologreplay,no_quota_tree`; skipping the quota trees is what mounted the source volume. First
+   check `grep btrfs /proc/mounts`: the filesystem must not be mounted anywhere already. Never drop
+   `nologreplay` on the only copy just because a kernel rejects it.
 4. **If a read-only mount succeeds and there is no backup, evacuate now.** Repair decisions get
    easier once the data is elsewhere.
 5. **Build a dm-snapshot overlay and fingerprint the origin** before any write attempt. The

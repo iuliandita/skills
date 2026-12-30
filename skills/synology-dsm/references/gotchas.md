@@ -16,15 +16,15 @@ real recovery; the rest are DSM behaviors that reliably mislead.
 
 ## Never do these on a damaged Synology btrfs volume
 
-- **`btrfs check --repair --init-extent-tree`.** Observed: completes a full scan, then writes a
-  zero-entry node into the **chunk tree**, hits `BUG_ON` in `btrfs_try_chunk_alloc`, and leaves
-  the filesystem permanently unmountable (`open_ctree failed`). This destroys the volume.
+- **`btrfs check --repair --init-extent-tree`.** Observed twice on an overlay, with a locally patched
+  btrfs-progs 6.15: it completed a full scan, reported a zero-entry **chunk tree** node, aborted
+  (`BUG_ON` in `btrfs_try_chunk_alloc`), and the overlay no longer mounted (`open_ctree failed`). Salvage from that state was not attempted, so plan as if there is none.
 - **`mount -o clear_cache`, unconditionally.** Establishing that the free space tree is not the
   damaged structure is exactly what a damaged filesystem prevents. Clearing the tree
-  requires freeing its own blocks, which requires the damaged block. The transaction aborts
-  *during mount*, after which the filesystem fails `open_ctree` entirely. Strictly worse than
-  before.
-- **Any repair at all without a dm-snapshot overlay in place.**
+  frees its own blocks, which can require the damaged metadata. In the source recovery the transaction
+  aborted *during mount*, after which that overlay failed `open_ctree` entirely.
+- **Any repair that did not run on a dm-snapshot overlay first.** Hard refusal 3 in `SKILL.md` has the
+  full rule and what is allowed on the origin.
 - **`mdadm --assemble --force` or `--create` as an opening move.** Event counts diverge on a
   broken array; force-assembly picks a generation silently, and `--create` overwrites superblocks.
 
@@ -47,9 +47,9 @@ succeed where approaches that *remove* it cannot. Reach for the ignoring lever f
   actual failing message, not the one you first noticed.
 - **A cascade of identical errors is usually one root cause plus N consequences.** Find the first
   occurrence and read what preceded it.
-- **A survey without an inode-reading predicate reports a corrupt filesystem as clean.**
-  `find <dir>` does readdir only and reads no inodes, and `find <dir> -type f` does not help -
-  `-type` is answered from `readdir`'s `d_type` with no `stat`. Use `-size +0` or
+- **A survey without an inode-reading predicate can report a corrupt filesystem as clean.**
+  Bare `find <dir>` may list files without reading their inodes, and `find <dir> -type f` is not a
+  reliable fix - `-type` may be answered from `readdir`'s `d_type` with no `stat`. Use `-size +0` or
   `-printf '%s\n'`. That mistake produced a false "0.00% damaged" result across 44 TB.
 - **DSM's health banners are derived state.** Verify the mount, the array, and the filesystem
   directly rather than trusting the UI's summary.
@@ -80,12 +80,18 @@ succeed where approaches that *remove* it cannot. Reach for the ignoring lever f
   required, which means stopping packages and services.
 - **btrfs forcing read-only is protective**, not additional damage. Treat it as the filesystem
   doing its job.
-- **Ordinary create/fsync/delete and idle time are safe** even with `auto_reclaim_space` enabled;
-  only touching the damaged inodes aborts. Verify such hypotheses before recommending them -
-  `auto_reclaim_space` was a plausible culprit in the source recovery and was innocent.
+- **No write is safe on a damaged volume.** Any commit that frees an extent in the damaged region
+  aborts the transaction. In the source recovery a create/fsync/delete test and ten idle minutes
+  passed on an overlay, and the real volume still aborted 19 seconds after a later boot, with a
+  package starting whose own subvolume was dead. A short test that passes proves nothing about the
+  next service. Keep the source read-only until evacuation is done.
+- **An abort poisons the mount.** After btrfs forces read-only, metadata can become progressively
+  unreadable while the volume stays mounted, and copies made in that state can miss files without
+  an error. Copy the irreplaceable first, then copy again from a fresh read-only mount and compare.
 - **Stock-tool corruption reports are not evidence.** Mainline's tree-checker rejects Synology's
   private root flags, and mainline `check` complains about private trees 202/203/205/206, which
-  hold reconstructible derived data. Both are expected noise on a healthy Synology volume.
+  hold reconstructible derived data. Both are expected noise on a healthy Synology volume. I/O and
+  checksum errors in the same output are not noise.
 
 ## DSM behaviors that mislead
 
@@ -101,7 +107,7 @@ succeed where approaches that *remove* it cannot. Reach for the ignoring lever f
   a unit you may need to recover, console or serial access.
 - **DSM's firewall and network config are owned by DSM.** Direct iptables edits do not persist.
 - **`btrfs check --repair` can wait for confirmation.** Follow the procedure in
-  `btrfs-recovery.md` and verify the unmounted dm-snapshot overlay and origin write protection
+  `btrfs-recovery.md` and verify that the target is the overlay and the origin is unmounted
   before running or confirming a repair.
 
 ## Remote work discipline
@@ -111,7 +117,7 @@ succeed where approaches that *remove* it cannot. Reach for the ignoring lever f
   connection does not interrupt the repair or hide its prompt.
 - Take the sampled origin fingerprint before starting and re-verify it after (see the overlay
   procedure in `btrfs-recovery.md`). It detects changes only in the sampled windows, not across
-  the whole device. Verify overlay mapping and origin write protection separately.
+  the whole device. Verify the overlay mapping separately, and that the origin is unmounted.
 - Log to a file on persistent storage, not to the terminal. The terminal is the least durable
   place the output can live.
 
