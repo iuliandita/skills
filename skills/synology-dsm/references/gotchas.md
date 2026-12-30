@@ -17,14 +17,12 @@ real recovery; the rest are DSM behaviors that reliably mislead.
 ## Never do these on a damaged Synology btrfs volume
 
 - **`btrfs check --repair --init-extent-tree`.** Observed twice on an overlay, with a locally patched
-  btrfs-progs 6.15: completes a full scan, then writes a zero-entry node into the **chunk tree**,
-  hits `BUG_ON` in `btrfs_try_chunk_alloc`, and the filesystem no longer mounts (`open_ctree
-  failed`). Salvage from that state was not attempted, so plan as if there is none.
+  btrfs-progs 6.15: it completed a full scan, reported a zero-entry **chunk tree** node, aborted
+  (`BUG_ON` in `btrfs_try_chunk_alloc`), and the overlay no longer mounted (`open_ctree failed`). Salvage from that state was not attempted, so plan as if there is none.
 - **`mount -o clear_cache`, unconditionally.** Establishing that the free space tree is not the
   damaged structure is exactly what a damaged filesystem prevents. Clearing the tree
-  requires freeing its own blocks, which requires the damaged block. The transaction aborts
-  *during mount*, after which the filesystem fails `open_ctree` entirely. Strictly worse than
-  before.
+  frees its own blocks, which can require the damaged metadata. In the source recovery the transaction
+  aborted *during mount*, after which that overlay failed `open_ctree` entirely.
 - **Any repair at all without a dm-snapshot overlay in place.**
 - **`mdadm --assemble --force` or `--create` as an opening move.** Event counts diverge on a
   broken array; force-assembly picks a generation silently, and `--create` overwrites superblocks.
@@ -48,9 +46,9 @@ succeed where approaches that *remove* it cannot. Reach for the ignoring lever f
   actual failing message, not the one you first noticed.
 - **A cascade of identical errors is usually one root cause plus N consequences.** Find the first
   occurrence and read what preceded it.
-- **A survey without an inode-reading predicate reports a corrupt filesystem as clean.**
-  `find <dir>` does readdir only and reads no inodes, and `find <dir> -type f` is not a reliable fix -
-  `-type` may be answered from `readdir`'s `d_type` with no `stat`. Use `-size +0` or
+- **A survey without an inode-reading predicate can report a corrupt filesystem as clean.**
+  Bare `find <dir>` may list files without reading their inodes, and `find <dir> -type f` is not a
+  reliable fix - `-type` may be answered from `readdir`'s `d_type` with no `stat`. Use `-size +0` or
   `-printf '%s\n'`. That mistake produced a false "0.00% damaged" result across 44 TB.
 - **DSM's health banners are derived state.** Verify the mount, the array, and the filesystem
   directly rather than trusting the UI's summary.

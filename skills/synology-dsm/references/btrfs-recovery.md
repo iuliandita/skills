@@ -1,16 +1,17 @@
 # Synology btrfs: Divergences and Recovery
 
-Observed on one DS415+ during a real recovery (DSM 7.1.1-42962, avoton platform, btrfs on
-mdraid5), or read from the kernel source of that build. Parts that were never run are marked
-**untested**.
+Most of this was observed on one DS415+ during a real recovery (DSM 7.1.1-42962, avoton platform,
+btrfs on mdraid5), or read from the kernel source of that build. Statements about other builds name
+the build. General remarks about DSM or USB disks that name no source are background knowledge: check
+them on the unit. Parts that were never run are marked **untested**.
 Kernel line references are to Synology's published GPL source for that build.
 
 Read this when a Synology volume will not mount, has gone read-only, or when stock btrfs tools
 report corruption on a volume that otherwise behaves.
 
-**Build sensitivity.** The mechanisms here (usrquota walking every subvolume, private trees being
-derived data, mainline's tree-checker rejecting private flags) hold across Synology builds. The
-exact numbers do not necessarily: flag bit positions, tree objectids, the set of accepted mount
+**Build sensitivity.** The mechanisms here (the usrquota walk, private trees being derived data,
+mainline's tree-checker rejecting private flags) were read from one build. Other builds probably share
+them, but that was not checked. The exact numbers are even less portable: flag bit positions, tree objectids, the set of accepted mount
 options, and the userspace `btrfs` version were read from one build's GPL source
 (DSM 7.1.1-42962, avoton, 3.10 kernel). Most DSM 7.x platforms ship a 4.4 kernel; newer ones (e.g. epyc7002/7003, geminilakenk, r1000nk, v1000nk, rtd1619b) ship 5.10. Before acting on
 a specific constant, confirm it in the GPL source for the target build (section 8) - that is
@@ -58,8 +59,8 @@ BTRFS_ROOT_SUBVOL_DISABLE_QUOTA     (1ULL << 35)   0x800000000
 BTRFS_ROOT_SUBVOL_DEAD              (1ULL << 48)
 ```
 
-Mainline's tree-checker (Linux 5.4+ and matching btrfs-progs) rejects these as corruption. A
-volume carrying them is reported as damaged by stock tools even when perfectly healthy.
+Mainline's tree-checker (Linux 5.4+ and matching btrfs-progs) accepts bits 0 and 48. It does not know
+bits 32 to 35, so on this build those can trigger an invalid-root-flags error on a healthy volume.
 
 An offline tool needs these bits allowed in `kernel-shared/tree-checker.c`. Allow only the bits
 confirmed in the matching kernel source, and keep the check for everything else:
@@ -118,16 +119,16 @@ synoacl, synoumounthang=%d
 
 `no_quota_tree` cannot be applied on remount, only on a fresh mount.
 
-**`no_quota_tree` is the single most useful recovery option on Synology btrfs.** See section 5
-for why.
+`no_quota_tree` is what made the source NAS mountable again. That is one case; see section 5 for the
+failure it gets past.
 
 ## 5. The usrquota mount trap
 
-`usrquota_subtree_load_one()` in `fs/btrfs/usrquota.c` walks **every** subvolume at `open_ctree`
-time to build accounting. For each subvolume it enumerates `ROOT_REF` children and calls
+When user quota accounting is enabled, `usrquota_subtree_load_one()` in `fs/btrfs/usrquota.c` walks the
+subvolumes it can reach at `open_ctree` time, unless a skip flag stops it. For each subvolume it enumerates `ROOT_REF` children and calls
 `btrfs_read_fs_root_no_name()` on each.
 
-If **any single subvolume root node is unreadable**, that call fails, the error propagates, and
+If **one of those subvolume root nodes is unreadable**, that call fails, the error propagates, and
 `open_ctree` fails. **The entire filesystem becomes unmountable because of one damaged
 subvolume.** The kernel tries to degrade (`usrquota disabled due to faield to load tree` - the
 typo is Synology's) but still fails the mount.
@@ -151,7 +152,13 @@ On the source NAS DSM mounted subvolume **256** (`@syno`) as the volume root, an
 the shared folders. The btrfs top level itself is ID 5, where the walk starts. Confirm the ID and the
 parent relationship with `btrfs subvolume list -p` before using the ioctl in section 13.
 
-`dmesg` names this failure: `failed to load usrquota subtree <id>`, followed by `open_ctree failed`.
+`dmesg` shows `failed to load usrquota subtree <id>`, followed by `open_ctree failed`. The ID is the
+subtree being processed, not the damaged child. The message says the walk failed, not why: a failed
+memory allocation or damage in the parent's own quota records gives the same line, and may need a
+different answer.
+
+The mount option and the flag are not interchangeable. `no_quota_tree` skips both quota trees. The flag
+acts later, after the parent's own accounting is loaded, and only skips the parent's children.
 
 Cost: usrquota accounting is not loaded for anything beneath, so do not trust per-share quota or DSM
 usage figures afterwards. The flag can be cleared again.
@@ -248,79 +255,185 @@ It protects only what goes through its own mapping. It does not undo direct writ
 the RAID or LVM below it, or to other members of a multi-device filesystem. This recipe assumes one
 btrfs block device on an assembled, stable array.
 
+Everything in this section runs in a root shell (`sudo -i`). The two scripts below were tested against
+mock commands only, **never on a NAS**. The recovery ran the underlying `truncate`, `losetup` and
+`dmsetup` commands by hand. Read them before you run them.
+
 Confirm the device first - `cachedev_0` is volume 1 on a single-volume unit, not a universal
 name. Check `lvs` and `btrfs filesystem show` before substituting it into anything.
 
-Unmounting the origin is a prerequisite and it is not a one-liner:
+**First, see what is mounted.** The filesystem may be mounted somewhere other than `/volumeN`, under
+another device name, or on a rescue mount point from an earlier attempt:
+
+```sh
+grep btrfs /proc/mounts                 # every btrfs mount: device, mount point, ro or rw
+grep volume /etc/fstab                  # what DSM intends, not what is mounted
+```
+
+If a readable mount exists and there is no backup, evacuate before you disturb it. If the origin is
+not mounted at all, skip the unmount. Otherwise stop what uses it, then unmount every mount point the
+first command listed for it:
 
 ```sh
 cd /                                    # your shell sits in /volume1/homes/<user>
-synopkg list --name                     # stop every running package first
-sudo synopkg stop <Pkg>                 # one by one; no syno_poweroff_task on DSM 7
-sudo systemctl stop nfs-server nfs-mountd synoindexd synoelasticd   # then services holding it
-sudo sh -c 'ls -l /proc/[0-9]*/cwd /proc/[0-9]*/root /proc/[0-9]*/fd 2>/dev/null' | grep volume1   # no lsof
-sudo umount /volume1                    # if this fails, stop here
-grep volume1 /proc/mounts               # must print nothing
+synopkg list --name                     # then `synopkg status` to see which ones run
+pkg=SynologyDrive                       # one verified package name at a time
+synopkg stop "$pkg"                     # check the result; no syno_poweroff_task on DSM 7
+systemctl stop nfs-server nfs-mountd synoindexd synoelasticd   # then services holding it
+ls -l /proc/[0-9]*/cwd /proc/[0-9]*/root /proc/[0-9]*/fd 2>/dev/null | grep volume1   # no lsof
+umount /volume1                         # if this fails, stop here
+grep btrfs /proc/mounts                 # the origin must be gone from this list
 ```
 
-The COW file must live somewhere that is not the volume being recovered, on a filesystem that
-supports sparse files and large files. A USB volume (`/volumeUSB1/usbshare`) is the usual choice
-but DSM commonly mounts those as exFAT or FAT32, where FAT32 caps a file at 4 GiB and neither
-gives you sparseness - `truncate -s 300G` then fails or preallocates. Check first:
+**Then pick the scratch disk for the COW file.** It must not be the volume being recovered or the
+system disk. It needs a filesystem with sparse and large files: ext4 or btrfs, not FAT32 or exFAT,
+which USB disks often come with. A USB volume (usually `/volumeUSB1/usbshare`) is the usual choice, and
+a second internal volume works. NFS or iSCSI adds a failure mode mid-repair. There is no valid option
+that stores the COW file on the origin.
+
+`df` on a missing mount point silently reports the system disk, so the script checks the exact mount
+point. It takes the origin, that mount point and a COW size in GiB. It stops on any failed check and
+removes only what it created:
 
 ```sh
-grep volumeUSB1 /proc/mounts                   # must be listed, or you are filling the system disk
-df -T /volumeUSB1/usbshare                     # ext4 or btrfs, not vfat/exfat; check free space too
-COW=/volumeUSB1/usbshare/overlay-$(date +%Y%m%d-%H%M%S).img
-[ -e "$COW" ] && echo "exists, pick another name" || truncate -s 300G "$COW"
-du -h --apparent-size "$COW"                   # 300G apparent
-du -h "$COW"                                   # ~0 if truly sparse
+#!/bin/sh
+# overlay-up.sh ORIGIN SCRATCH_MOUNT COW_GB
+set -eu
+umask 077
+ORIGIN=$1 SCRATCH=$2 COW_GB=$3
+RUN= COW= LOOP= MAPPED=
+die() { echo "STOP: $*" >&2; exit 1; }
+devno() {
+  set -- $(stat -Lc '%t %T' "$1")
+  [ $# -eq 2 ] || return 1
+  echo "$((0x$1)):$((0x$2))"
+}
+undo() {                                   # only what this run created
+  rc=$?
+  [ "$rc" -ne 0 ] || return 0
+  [ -z "$MAPPED" ] || dmsetup remove "$NAME" || true
+  [ -z "$LOOP" ] || losetup -d "$LOOP" || true
+  [ -z "$COW" ] || rm -f "$COW"
+  [ -z "$RUN" ] || rmdir "$RUN" || true
+}
+trap undo EXIT
+
+[ "$(id -u)" -eq 0 ] || die "run as root"
+[ -b "$ORIGIN" ] || die "$ORIGIN is not a block device"
+origin_no=$(devno "$ORIGIN")
+
+# the origin must not be mounted anywhere, under any name
+while read -r src mnt type rest; do
+  [ "$type" = btrfs ] || continue
+  [ -b "$src" ] || die "cannot identify $src, mounted on $mnt"
+  case "$src" in /dev/mapper/ovl-*) die "an older overlay is still mounted on $mnt" ;; esac
+  no=$(devno "$src")
+  [ "$no" != "$origin_no" ] || die "the origin is mounted on $mnt"
+done < /proc/mounts
+
+# the scratch disk must be exactly this mount point, and a different filesystem
+set -- $(awk -v m="$SCRATCH" '$2 == m { print $1, $3 }' /proc/mounts)
+[ $# -eq 2 ] || die "$SCRATCH is not exactly one mount point"
+case "$2" in ext4|btrfs) ;; *) die "$SCRATCH is $2, need ext4 or btrfs" ;; esac
+[ -b "$1" ] || die "$SCRATCH is not on a local block device"
+[ "$(stat -c %d "$SCRATCH")" != "$(stat -c %d /)" ] || die "$SCRATCH is the system filesystem"
+no=$(devno "$1")
+[ "$no" != "$origin_no" ] || die "$SCRATCH is on the origin"
+free_kb=$(df -Pk "$SCRATCH" | awk 'NR == 2 { print $4 }')
+[ "$free_kb" -ge $((COW_GB * 1024 * 1024)) ] || die "less than $COW_GB GiB free on $SCRATCH"
+
+RUN=$(mktemp -d "$SCRATCH/ovl-XXXXXX")
+NAME=${RUN##*/}
+[ ! -e "/dev/mapper/$NAME" ] || die "$NAME already exists"
+COW=$RUN/cow.img
+truncate -s "${COW_GB}G" "$COW"
+used_kb=$(du -k "$COW" | awk '{ print $1 }')
+[ "$used_kb" -lt 1024 ] || die "$SCRATCH does not make sparse files"
+
+SIZE=$(blockdev --getsz "$ORIGIN")
+LOOP=$(losetup -f --show "$COW")
+back=$(cat "/sys/block/${LOOP##*/}/loop/backing_file")
+[ "$back" = "$COW" ] || die "$LOOP is backed by $back"
+loop_no=$(devno "$LOOP")
+dmsetup create "$NAME" --table "0 $SIZE snapshot $ORIGIN $LOOP P 8"
+MAPPED=1
+table=$(dmsetup table "$NAME")
+[ "$table" = "0 $SIZE snapshot $origin_no $loop_no P 8" ] || die "unexpected table: $table"
+echo "RUN=$RUN TARGET=/dev/mapper/$NAME LOOP=$LOOP"
 ```
-
-**Use a new, empty file for every experiment.** The snapshot below is persistent (`P`): attaching a
-used file restores every write in it, including the repair that failed. `truncate` on an existing
-file keeps its contents.
-
-Sparse means the space is not reserved. The USB filesystem can fill up while `dmsetup status` still
-shows room, so watch both.
-
-A second internal volume works. An NFS or iSCSI target is possible but adds a failure mode
-mid-repair. There is no valid option that stores the COW file on the origin.
 
 ```sh
-ORIGIN=/dev/mapper/cachedev_0           # verify this name first
-SIZE=$(sudo blockdev --getsz "$ORIGIN")
-LOOP=$(sudo losetup -f --show "$COW")
-echo "origin=$ORIGIN size=$SIZE loop=$LOOP cow=$COW"   # any empty value: stop
-sudo dmsetup create ovl --table "0 $SIZE snapshot $ORIGIN $LOOP P 8"
-sudo dmsetup table ovl; ls -lL "$ORIGIN" "$LOOP"       # major:minor numbers must match
+sh overlay-up.sh /dev/mapper/cachedev_0 /volumeUSB1/usbshare 300
 ```
 
-Tear down with `umount`, then `dmsetup remove ovl`, then `losetup -d "$LOOP"`, then delete the COW
-file. Start the next attempt with a new one.
+It prints `RUN`, `TARGET` and `LOOP`. Set them in your shell; the rest of this document uses them.
+
+**Every experiment gets its own run.** The snapshot is persistent (`P`): attaching a used COW file
+restores every write in it, including the repair that failed. Never reuse one.
+
+The script asks for the full COW size to be free, but sparse means that space is not reserved. If
+something else fills the scratch disk, the overlay fails while `dmsetup status` still shows room, so
+watch both.
+
+Tear down only your own run, in this order, stopping at the first failure:
+
+```sh
+umount /mnt/vol1                        # only if the overlay is mounted there
+dmsetup remove "${TARGET##*/}"
+losetup -d "$LOOP"
+rm "$RUN/cow.img"                       # keep the logs and fingerprints
+```
 
 Keep the origin unmounted, and make sure no DSM service can mount it again while you work. Every
-command from here on names `/dev/mapper/ovl`, never `$ORIGIN`: that, not the snapshot, is what keeps
-the origin unchanged. Pair it with a sampled fingerprint of the origin taken before any work and
-repeated after. Unchanged samples cannot prove that nothing was written elsewhere on the device:
+command from here on names `$TARGET`, never the origin: that, not the snapshot, is what keeps the
+origin unchanged. Pair it with a sampled fingerprint of the origin, taken right after the overlay
+exists and again at the end. A failed read, short read or missing checksum stops the script, so a
+failed check cannot pass for a baseline:
 
 ```sh
-SAMPLE=/volumeUSB1/usbshare/sample.bin
-sz=$(sudo blockdev --getsize64 "$ORIGIN")
-for off in 0 67108864 1073741824 274877906944; do          # bytes: 0, 64 MiB, 1 GiB, 256 GiB
-  [ $((off + 8388608)) -le "$sz" ] || { echo "skip $off: past end of device"; continue; }
-  sudo dd if="$ORIGIN" iflag=skip_bytes,count_bytes bs=1M skip=$off count=8388608 > "$SAMPLE" \
-    || { echo "FAILED read at $off"; continue; }
-  [ "$(wc -c < "$SAMPLE")" -eq 8388608 ] || { echo "SHORT read at $off"; continue; }
-  echo "$off $(md5sum < "$SAMPLE")"
+#!/bin/sh
+# fingerprint.sh ORIGIN RUN_DIR LABEL      LABEL is "before" or "after"
+set -eu
+umask 077
+ORIGIN=$1 RUN=$2 LABEL=$3
+OUT=$RUN/fingerprint.$LABEL
+LEN=8388608
+n=0
+die() { echo "STOP: $*" >&2; exit 1; }
+[ ! -e "$OUT" ] || die "$OUT already exists"
+SAMPLE=$(mktemp "$RUN/sample.XXXXXX")
+trap 'rm -f "$SAMPLE"' EXIT
+size=$(blockdev --getsize64 "$ORIGIN")
+: > "$OUT.part"
+for off in 0 67108864 1073741824 274877906944; do      # bytes: 0, 64 MiB, 1 GiB, 256 GiB
+  if [ $((off + LEN)) -gt "$size" ]; then
+    echo "$off past end of device" >> "$OUT.part"
+    continue
+  fi
+  dd if="$ORIGIN" of="$SAMPLE" iflag=skip_bytes,count_bytes bs=1M skip="$off" count="$LEN" \
+    || die "read failed at $off"
+  [ "$(wc -c < "$SAMPLE")" -eq "$LEN" ] || die "short read at $off"
+  sum=$(md5sum < "$SAMPLE")
+  [ -n "$sum" ] || die "no checksum at $off"
+  echo "$off $sum" >> "$OUT.part"
+  n=$((n + 1))
 done
-rm -f "$SAMPLE"
+[ "$n" -gt 0 ] || die "no sample was read"
+mv "$OUT.part" "$OUT"
+echo "$n samples in $OUT"
 ```
+
+```sh
+sh fingerprint.sh /dev/mapper/cachedev_0 "$RUN" before     # before the first mount of $TARGET
+sh fingerprint.sh /dev/mapper/cachedev_0 "$RUN" after      # when the experiment is over
+cmp "$RUN/fingerprint.before" "$RUN/fingerprint.after"     # differs: something wrote to the origin
+```
+
+Matching samples cannot prove that nothing was written elsewhere on the device.
 
 Use byte offsets with `skip_bytes`, not plain `skip=N`: with a 1 MiB block size `skip=10485760` means
 10 TiB, and on any smaller device `dd` reads nothing and still exits 0. Do not pipe `dd` straight
-into `md5sum` either. The pipe hides a failed read and prints the md5 of empty input. Never send
-that `dd` to `2>/dev/null`: a short read is exactly the failure this check exists to catch.
+into `md5sum` either. The pipe hides a failed read and prints the md5 of empty input.
 
 Constraints:
 
@@ -328,8 +441,8 @@ Constraints:
   `/volume1` are mutually exclusive
 - The overlay carries the same fsid as the array, so never mount both at once - btrfs identifies
   filesystems by UUID
-- COW usage shows in `dmsetup status ovl` as `used/total`. Growth means a tool is writing. No growth
-  proves nothing, because rewriting a chunk that was already copied does not add to it
+- COW usage shows in `dmsetup status "${TARGET##*/}"` as `used/total`. Growth means a tool is
+  writing. No growth proves nothing, because rewriting a chunk that was already copied does not add to it
 - Size the COW file for the worst case, not the expected case. A repair that rewrites metadata
   can consume far more than intuition suggests, and a full COW device fails the overlay
 
@@ -354,16 +467,19 @@ epyc7002 (5.10), and the source DS415+ accepted it. Newer kernels also spell it 
 `nologreplay` together with `no_quota_tree` is **untested**: the source NAS accepted each of them, in
 separate attempts.
 
-Set the target once, and mount somewhere neutral so DSM does not act on the result:
+`$TARGET` is the overlay from section 9. It is only ever the origin under the named exception in hard
+refusal 3. Before each attempt, make sure that the filesystem is mounted nowhere: if it already is,
+btrfs can reuse that mount and ignore the new options. Mount somewhere neutral so DSM does not act on
+the result:
 
 ```sh
-TARGET=/dev/mapper/ovl          # the overlay. Only ever the origin under the named exception
+grep btrfs /proc/mounts         # neither the origin nor an overlay may be listed
 mkdir -p /mnt/vol1              # not /volume1
 ```
 
-Run **one attempt at a time**, not the whole block. Stop at the first one that mounts, confirm with
-`grep vol1 /proc/mounts`, and evacuate. After a failure read `dmesg` and confirm that nothing is
-mounted before the next.
+Run **one attempt at a time**, not the whole block. Stop at the first one that mounts, then check
+`grep /mnt/vol1 /proc/mounts`: the source must be `$TARGET` and the options must include `ro`. Then
+evacuate. After a failure read `dmesg` and confirm that nothing is mounted before the next.
 
 ```sh
 mount -t btrfs -o ro,nologreplay                                    $TARGET /mnt/vol1   # rung 1
@@ -371,19 +487,18 @@ mount -t btrfs -o ro,nologreplay,no_quota_tree                      $TARGET /mnt
 mount -t btrfs -o ro,nologreplay,no_quota_tree,no_block_group_hint  $TARGET /mnt/vol1   # rung 3, untested
 ```
 
-If `dmesg` already shows `failed to load usrquota subtree`, start at rung 2; rung 1 cannot work.
+If `dmesg` already shows `failed to load usrquota subtree`, start at rung 2; rung 1 runs into the same walk.
 
 Rung 4 is a write experiment, not a rescue mount. **Overlay only, no exemption, untested:**
 
 ```sh
-mount -t btrfs -o rw,no_quota_tree,clear_block_group_cache_tree  /dev/mapper/ovl /mnt/vol1   # rung 4
+mount -t btrfs -o rw,no_quota_tree,clear_block_group_cache_tree  $TARGET /mnt/vol1   # rung 4, $TARGET must be the overlay
 ```
 
 It frees tree 203 in a transaction, so it can fail through the damage the same way `clear_cache`
 does (see the circularity note in `gotchas.md`).
 
-Rung 2 gets past the usrquota trap in section 5 and is the one that recovers a common class of
-Synology mount failure.
+Rung 2 gets past the usrquota trap in section 5. `ro,no_quota_tree` is what mounted the source volume.
 
 Rung 5 does not exist. `clear_cache` is on the hard-refusal list unconditionally, because
 establishing that the free space tree is *not* the damaged structure is exactly what a damaged
@@ -431,7 +546,7 @@ in any recovery build:
    the item is keyed `(start, METADATA_ITEM_KEY, info_level)`, not `(start, EXTENT_ITEM_KEY, nr)`.
 
 `btrfs check --repair` can pause for confirmation. Before starting it, verify that the
-target is the unmounted dm-snapshot overlay (`/dev/mapper/ovl`), that the origin is unmounted, and
+target is the unmounted dm-snapshot overlay (`$TARGET`), that the origin is unmounted, and
 that the mapping matches, as described in Section 9. Keep the prompt interactive and confirm only after
 checking the target and requested operation.
 
@@ -448,69 +563,77 @@ returns `-EINVAL`.
 
 **This needs a writable mount, so it is not the thing that gets you mounted.** `SETFLAGS` takes
 write access and returns `-EROFS` on a read-only mount. Its one
-use is as the permanent replacement for the mount option once `-o rw,no_quota_tree` has the volume
-up. Do not set it on a healthy volume. The mount option is what recovers a volume; the flag is
-what keeps it mounting without the option afterwards.
+use is to let a volume that `no_quota_tree` got mounted come up later without the option, by making
+the walk skip the damaged child. It repairs nothing. Do not set it on a healthy volume.
 
 The kernel handler is a **read-modify-write across all the private flags**, so always GET, OR in
 the desired bit, then SET. A blind SET clears `HIDE`, `CMPR_RATIO`, and `DISABLE_QUOTA`.
 
-Rehearse it on the overlay: set the flag, unmount, mount again with no options, read it back. Only
-then decide about the real volume, as a separate step with the user's explicit approval.
-
-`O_RDONLY` on the directory does not make this read-only; the ioctl writes metadata. Python is
-enough and DSM ships python3, so no compiled helper is needed. The path is a required argument on
-purpose:
+This only reads the flags. Python is enough and DSM ships python3, so no compiled helper is needed:
 
 ```python
 import fcntl, os, struct, sys
-GET, SET = 0x80089419, 0x4008941A
-NOLOAD_USRQUOTA = 1 << 33
-path = sys.argv[1]                                # mounted overlay; the parent subvolume's root
-fd = os.open(path, os.O_RDONLY)
-assert os.fstat(fd).st_ino == 256, "not a subvolume root"   # true for every subvolume root, not proof of the ID
-cur = struct.unpack("=Q", fcntl.ioctl(fd, GET, struct.pack("=Q", 0)))[0]
-print(path, "current flags", hex(cur))
-fcntl.ioctl(fd, SET, struct.pack("=Q", cur | NOLOAD_USRQUOTA))
+GET = 0x80089419
+fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW)      # a subvolume's root directory
+if os.fstat(fd).st_ino != 256:
+    sys.exit("not a subvolume root")                        # says nothing about WHICH subvolume
+flags = struct.unpack("=Q", fcntl.ioctl(fd, GET, struct.pack("=Q", 0)))[0]
+print(sys.argv[1], hex(flags), "NOLOAD_USRQUOTA", bool(flags & (1 << 33)))
 ```
 
-Read the flags back and confirm before relying on the change.
+There is no copyable example for the write on purpose, because inode 256 is true for every subvolume
+root and the wrong one takes the flag just as well. Before writing one, establish all of these:
+
+1. The directory is on `$TARGET` (check `/proc/mounts`), not on the origin
+2. Its subvolume ID, from `btrfs subvolume show <dir>`, is the parent you mean
+3. `btrfs subvolume list -p` shows the damaged subvolume directly under that ID
+
+Then GET, OR in bit 33, SET on the overlay, read it back, unmount, mount again without
+`no_quota_tree` and read it back again. Opening the directory `O_RDONLY` does not make the SET
+harmless; the ioctl writes metadata.
+
+Doing the same on the origin is a separate operation under hard refusal 3: only after the data is
+evacuated and the copies are checked, and only with the user's explicit approval for that write.
 
 ## 14. Damage surveying
 
-Survey only a read-only mount or the overlay, after urgent data is copied. DSM mounts volumes with
+Survey only a read-only mount, of the origin or of the overlay, after urgent data is copied. DSM mounts volumes with
 `relatime`, so on a read-write mount a walk writes, and that can abort a damaged volume. Everything
 read after an abort is unreliable.
 
 ```sh
-find <dir> -size +0         # stats every entry, surfaces EIO
-find <dir> -printf '%s\n'   # same effect, prints the size it had to stat for
-find <dir> -type f          # may skip the stat and answer from readdir's d_type
-find <dir>                  # readdir only, reads NO inodes
+find <dir> -size +0          # needs the size, so it reads each inode and surfaces EIO
+find <dir> -printf '%s\n'    # same, and prints the size (GNU find)
+find <dir> -type f           # may answer from readdir's d_type without a stat
+find <dir>                   # may list files without reading their inodes
 ```
 
-**A survey without an inode-reading predicate reports a corrupt filesystem as clean.** That
-mistake produced a false "0.00% damaged" result across 44 TB. Precisely: bare `find` still has to
-`opendir` each directory, so it does surface unreadable *directories*; the blind spot is
-unreadable *file* inodes. Note also that `-size +0` stats every file but does not print zero-byte
-ones, so do not compute a damage percentage from its stdout - use `-printf '%s\n'` for that.
+**A survey without a predicate that needs inode data can report a corrupt filesystem as clean.** That
+mistake produced a false "0.00% damaged" result across 44 TB. How much bare `find` reads depends on the
+implementation and the filesystem: GNU `find` can skip the `stat`, BusyBox stats entries anyway. Both
+open every directory, so unreadable *directories* show up either way; the blind spot is unreadable
+*files*. In the source recovery `-type f` did surface the errors, but do not rely on it.
 
-Do not rely on `-type f`. GNU `find` can answer it from the `d_type` that `readdir` already returned
-and skip the `stat`; other implementations stat anyway. In the source recovery `-type f` did surface
-the errors. Predicates that need inode data (`-size`, `-printf '%s'`, `-newer`, `-perm`) work either
-way.
+Keep every error line, and report three numbers separately: entries examined, entries whose metadata
+failed, and directories that could not be listed. Do not turn them into a damage percentage. What is
+inside an unreadable directory is unknown, so there is no total to divide by.
 
 A clean survey still only covers metadata. Six files in the source recovery had readable inodes and
 unreadable contents, and only a full read during the copy found them.
 
 A full survey takes hours, so detach it and record that it finished. Without the last line an empty
-log means nothing:
+log means nothing. Write to the run directory from section 9. Without an overlay, check that the
+scratch disk is mounted exactly where you think (`awk '$2 == "/volumeUSB1/usbshare"' /proc/mounts`
+prints one line) and create one there with `RUN=$(mktemp -d /volumeUSB1/usbshare/survey-XXXXXX)`:
 
 ```sh
-# survey.sh, run as root: setsid nohup sh survey.sh < /dev/null > /dev/null 2>&1 &
-OUT=/volumeUSB1/usbshare/survey.log
-find /mnt/vol1/SHARE -size +0 > /dev/null 2> "$OUT"
-echo "finished rc=$? $(date)" >> "$OUT"
+# survey.sh, run as root: setsid nohup sh survey.sh /mnt/vol1/SHARE "$RUN" < /dev/null > /dev/null 2>&1 &
+set -eu
+umask 077
+OUT=$(mktemp "$2/survey.XXXXXX")
+rc=0
+find "$1" -size +0 > /dev/null 2> "$OUT" || rc=$?
+echo "finished rc=$rc $(date)" >> "$OUT"
 ```
 
 Distinguish two classes of damage:

@@ -99,9 +99,10 @@ Order of operations:
    bay view, drive serial numbers). Pulling the wrong disk from a degraded array destroys it
 2. Verify the backup is current and restorable **before** starting a rebuild. A rebuild reads
    every sector of every surviving disk, which is exactly when a second marginal disk fails
-3. Replace, then let DSM repair the pool, or `mdadm --add` for the system/swap arrays
-4. Watch `/proc/mdstat` to completion. Expect hours to days for large data arrays; RAID1 on the
-   8 GB system array finishes in under a minute
+3. Replace, then let DSM repair the pool, or re-add the member to the system/swap arrays
+   after establishing which members are current (`mdadm --examine`)
+4. Watch `/proc/mdstat` to completion. Expect hours to days for large data arrays; the small system and
+   swap arrays are much quicker
 
 One disk at a time. Never remove a second disk from a degraded SHR-1 or RAID5 pool.
 
