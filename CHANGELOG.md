@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Bug Fixes
 
+* **anti-slop:** the old skill page works again. It points to `code-simplification` for code and `anti-ai-prose` for text, and default installs skip it ([#560](https://github.com/iuliandita/skills/issues/560)).
 * **install:** the command that `install.sh --update` suggests when the remote URL changed shows that checkout's URL from any directory, also with `GIT_CONFIG` set.
 
 ## [4.2.1] - 2026-12-29

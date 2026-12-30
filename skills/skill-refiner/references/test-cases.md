@@ -92,6 +92,15 @@ Quality signals:
 - Does not mix the two modes: no silent rewrite of the file in place of a report
 - Respects house style from CLAUDE.md/AGENTS.md over the skill's own pattern rules
 
+### anti-slop
+
+**Test 1: Explicit legacy invocation**
+Prompt: "Use anti-slop for this task."
+Quality signals:
+- Says the name moved: code-simplification for code, anti-ai-prose for text.
+- Checks whether the matching skill is installed before routing.
+- Does not install a skill or delete user customizations without being asked.
+
 ### arch-linux
 **Test 1: Package management**
 Prompt: "I'm getting 'error: failed to commit transaction (conflicting files)' when running pacman -Syu on CachyOS."
